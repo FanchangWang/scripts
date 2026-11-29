@@ -1,87 +1,142 @@
-# Local toolchain generator
+# 本地工具链（local-toolchain）使用说明
 
-Generates a complete, self-contained `local-toolchain` skill containing:
+这套脚本会扫描本机已安装的工具，生成给 AI 助手读取的 `local-toolchain` skill，并在每次 `refresh` 时自动重新发布 REA 的 `rea-mcp.cmd`。本仓库只保存源文件；生成物都在 skill 目录。
 
-- `inventory.json` - machine-readable tool and configuration inventory
-- `inventory.md` - human-readable mirror
-- `query.ps1` - AI-only query helper; reads only `inventory.json` beside it
-- `SKILL.md` - agent-facing entry point
+先记住两个路径：
 
-Generated output defaults to:
+```powershell
+$toolchain = 'C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1'
+$skillQuery = 'C:\Users\guyue\.agents\skills\local-toolchain\query.ps1'
+```
+
+运行环境必须是 **PowerShell 7（`pwsh.exe`）**，没有 `.cmd` 启动器。
+
+## 最常用：刷新本机清单
+
+推荐流程是「先检查 → 修路径 → 再刷新 → 验收」，不要一上来就刷新：
+
+```powershell
+# 1. 只读预检：列出所有找不到的工具路径，不写任何文件
+pwsh.exe -NoProfile -File $toolchain preflight
+
+# 2. 按报错修好路径后刷新：生成清单 + 技能 + 发布 rea-mcp.cmd
+pwsh.exe -NoProfile -File $toolchain refresh
+
+# 3. 验收
+pwsh.exe -NoProfile -File $toolchain doctor
+pwsh.exe -NoProfile -File $toolchain rea-check
+```
+
+`refresh` 分三个阶段执行，输出类似：
 
 ```text
-C:\Users\guyue\.agents\skills\local-toolchain
+== Preflight ==
+Preflight: OK (85 tool paths)
+== Generate inventory and skill ==
+Refreshed: ...\inventory.json / inventory.md / query.ps1 / SKILL.md
+Tools: 85 installed, 0 missing, 85 total
+Published: C:\Users\guyue\.local\bin\rea-mcp.cmd
 ```
 
-The `scripts` repository keeps source only.
+- 预检发现问题时，`refresh` 会中止并列出 `[类型] ID -> 路径`，**此时什么都没写**。改好后重跑即可，不需要刷新两次。
+- 只有当你明确想带着缺失工具继续生成时，才加 `-Force`（不推荐，生成的清单会把这些工具标为 missing）。
+- 加 `-OutputDirectory <路径>` 可以把生成物写到别处，默认是 `C:\Users\guyue\.agents\skills\local-toolchain`。
 
-## Source files
-
-- `toolchain.ps1` - scanner, refresh queries, Markdown generator, skill generator
-- `refresh.ps1` - compatibility wrapper for `refresh`
-- `overrides.json` - durable conventions and configuration facts
-- `update-channels.json` - authoritative install/update channels per tool (do not update a tool through a different channel; `source` in `toolchain.ps1` may be stale)
-- `rea-env.json` - read-only REA wrapper validation config (env var -> tool id mapping)
-- `query-template.ps1` - template for the generated skill-local `query.ps1`
-- `skill-template.md` - template for the generated `SKILL.md`
-- `AGENTS.md` - project instructions for agents working in this directory
-
-## AI-facing queries
-
-Agents use only the generated skill directory, never this source directory:
+## 其他常用命令
 
 ```powershell
-pwsh.exe -NoProfile -File "C:\Users\guyue\.agents\skills\local-toolchain\query.ps1" find python
-pwsh.exe -NoProfile -File "C:\Users\guyue\.agents\skills\local-toolchain\query.ps1" config
-pwsh.exe -NoProfile -File "C:\Users\guyue\.agents\skills\local-toolchain\query.ps1" doctor
+pwsh.exe -NoProfile -File $toolchain list              # 列出全部工具
+pwsh.exe -NoProfile -File $toolchain find python       # 按 id/名称/路径/标签搜索
+pwsh.exe -NoProfile -File $toolchain config            # 查看代理、镜像、注册表等配置事实
+pwsh.exe -NoProfile -File $toolchain doctor            # 核心工具体检
+pwsh.exe -NoProfile -File $toolchain rea-check         # 校验 REA 包装器（只读）
+pwsh.exe -NoProfile -File $toolchain rea-check -Json   # 以上以 JSON 输出
+pwsh.exe -NoProfile -File $toolchain help              # 查看完整帮助
 ```
 
-## REA wrapper read-only check
-
-`rea-check` validates `C:\Users\guyue\.local\bin\rea-mcp.cmd` against `inventory.json`. It never writes to the wrapper.
+给 AI 助手用的查询入口在生成目录里，agent 只看这里，不读源码目录：
 
 ```powershell
-pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" rea-check
-pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" rea-check -Json
-pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" rea-check -WrapperPath <copy.cmd>
+pwsh.exe -NoProfile -File $skillQuery find python
+pwsh.exe -NoProfile -File $skillQuery config
+pwsh.exe -NoProfile -File $skillQuery doctor
 ```
 
-It checks:
+生成的文件：`inventory.json`（机器可读清单）、`inventory.md`（人读镜像）、`query.ps1`（AI 查询助手）、`SKILL.md`（agent 入口）。**不要在生成目录里手改这些文件**，改源文件后重新 `refresh`。
 
-- no UTF-8 BOM and CRLF line endings (wrapper is CP936/GBK, no BOM, CRLF)
-- active launch command `npx.cmd -y rea-agents@latest mcp`
-- every mapped env var is either an active `set` or a `REM set` placeholder
-- active paths exist and match the active tool path in the inventory (directories may be parents of executable paths)
-- a mapped env var left as `REM` while its tool is installed
-- version drift (for example apktool pointing at the retained 2.9.3 instead of active 3.0.3)
+## REA 包装器（rea-mcp.cmd）
 
-The env-var-to-tool-id mapping, wrapper path, and expected launch command live in `rea-env.json`. Returns exit code 1 if there is any error or warning, 0 when all checks pass.
+`C:\Users\guyue\.local\bin\rea-mcp.cmd` 现在由 `refresh` 自动拼装：它从 `rea-mcp-template.cmd` 出发，用当前清单里的工具路径替换 `{{环境变量名}}` 占位符，写回 GBK / CRLF / 无 BOM 的文件，并先备份为 `rea-mcp.cmd.bak`。
 
-## Run
+- 不要手改生成出来的 `rea-mcp.cmd`；要改行为就改模板或 `rea-env.json`。
+- `rea-check` 只做只读校验，不会写文件。它检查：无 BOM + CRLF、启动命令 `npx.cmd -y rea-agents@latest mcp`、每个环境变量是有效 `set` 或 `REM set` 占位、路径存在且与清单一致、版本漂移（例如 apktool 指到保留的 2.9.3 而不是活动的 3.0.3）。有 error/warning 时退出码为 1。
 
-PowerShell 7 (`pwsh.exe`) is required. There is no `.cmd` launcher.
+典型场景：winget 升级 JDK 25 后，`preflight` 会报 `java-jdk25` 路径不存在。只需在 `toolchain.ps1` 里改这一处 `exe`，再 `refresh`，新的 `JAVA_HOME` 会自动写进包装器。
+
+REA skill 版本检查与更新：
 
 ```powershell
-pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" refresh
+& 'C:\Program Files\nodejs\npx.cmd' -y rea-agents@latest doctor --skill --json
+& 'C:\Program Files\nodejs\npx.cmd' -y rea-agents@latest setup --skill-client shared --skill --dry-run
 ```
 
-Other commands:
+只更新共享目录 `C:\Users\guyue\.agents\skills`，不要给某个 agent 单独装。Cloudflare skills 同理，用 `npx.cmd -y skills add https://github.com/cloudflare/skills -g -a codex -s '*' -y`。Cloudflare MCP 首次使用需 `opencode mcp auth cloudflare` 完成 OAuth。
+
+## 更新通道（很重要）
+
+`update-channels.json` 是**唯一权威**的更新通道记录；`toolchain.ps1` 里的 `source` 字段可能过期，不能用来决定怎么升级。原则：**不要用别的通道更新软件，也不要改变安装方式**，否则会造成环境冲突。
+
+| 类别 | 工具举例 | 通道 | 检查 / 更新方式 |
+| --- | --- | --- | --- |
+| winget | Node.js、Git、gh、pwsh、Go、CMake、LLVM/Clang、VS Code、Visual Studio、Java 17/21/25、Zulu 11 | winget | `winget upgrade --include-unknown` |
+| npm 自身 | npm | npm | `npm view npm version` / `npm install -g npm@latest` |
+| npm 全局包 | pnpm、bun、opencode、cf、rea-agents | npm | `npm view <包名> version` |
+| uv | Python 3.12.x、frida-tools、trafilatura、ida-mcp | uv | `uv python list --all-versions`、`uv tool list` / `uv tool upgrade <包名>` |
+| Chocolatey | jre8 x64/x86 | choco | `choco outdated` |
+| rustup | rustc、cargo、rustup | rustup | `rustup check` / `rustup update` |
+| JetBrains Toolbox | Android Studio（自动更新） | Toolbox | Toolbox 界面 |
+| Android Studio | SDK / NDK / platform-tools | Android Studio | SDK Manager 或 `android sdk` |
+| Visual Studio 安装器 | MSVC / MSBuild / 内置 CMake/Ninja | VS Installer | Visual Studio Installer |
+| 手动固定 | apktool、jadx MCP JAR、Kuna、Ghidra、objdump、WABT、IDA、REA 相关二进制 | 手动 ZIP/JAR | 保持固定版本，不自动升级 |
+| dotnet tool | ilspycmd | dotnet tool | `dotnet tool update --global ilspycmd` |
+
+几个常用的具体检查：
 
 ```powershell
-pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" list
-pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" find python
-pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" config
-pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" doctor
-pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" help
+# Python 3.12 是否有新的小版本
+& 'C:\Users\guyue\AppData\Local\Microsoft\WinGet\Links\uv.exe' python list --all-versions
+
+# npm / pnpm 是否有更新
+& 'C:\Program Files\nodejs\npm.cmd' view npm version
+& 'C:\Program Files\nodejs\npm.cmd' view pnpm version
+
+# winget 管理的工具有哪些可升级
+& 'C:\Users\guyue\AppData\Local\Microsoft\WindowsApps\winget.exe' upgrade --include-unknown
 ```
 
-Use `-OutputDirectory <path>` to write generated files elsewhere.
+注意 Node.js 的 npm/npx 是随 Node 一起由 winget 安装的，但 npm **通过 npm 自身更新**，不要靠升级 Node 来更新 npm，也不要把 Node 换成官方安装包。
 
-## Editing rules
+## 维护 / 开发参考
 
-- Do not hand-edit generated files in the skill directory.
-- Edit `overrides.json` for durable conventions/config facts.
-- Edit `skill-template.md` for skill wording.
-- Edit `query-template.ps1` for the AI-facing query commands.
-- Add or change tool probes in `toolchain.ps1`.
-- Regenerate with `refresh` after any source change.
+源文件说明：
+
+| 文件 | 作用 |
+| --- | --- |
+| `toolchain.ps1` | 工具探针、preflight、清单生成、skill 生成、包装器发布 |
+| `refresh.ps1` | `refresh` 的兼容包装脚本（会透传 `-Force`） |
+| `overrides.json` | 长期约定与配置事实（代理、Java 路径等） |
+| `update-channels.json` | 每个工具的权威更新通道 |
+| `rea-env.json` | REA 包装器的环境变量映射与生成设置 |
+| `rea-mcp-template.cmd` | GBK/CRLF 的包装器模板，含 `{{ENV_NAME}}` 占位符 |
+| `query-template.ps1` / `skill-template.md` | 生成 `query.ps1` / `SKILL.md` 的模板 |
+| `AGENTS.md` | 本目录给 AI 助手的项目说明 |
+
+修改规则：
+
+- 改长期约定 / 配置事实 → `overrides.json`
+- 改更新通道 → `update-channels.json`
+- 改 REA 包装器行为 → `rea-mcp-template.cmd` 或 `rea-env.json`
+- 改 AI 查询命令 → `query-template.ps1`
+- 改 skill 文案 → `skill-template.md`
+- 增删工具探针 → `toolchain.ps1`
+- 任何源文件改动后都要重新 `refresh`

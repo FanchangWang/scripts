@@ -1,10 +1,11 @@
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('list', 'find', 'refresh', 'doctor', 'config', 'raw', 'md', 'rea-check', 'help')]
+  [ValidateSet('list', 'find', 'preflight', 'refresh', 'doctor', 'config', 'raw', 'md', 'rea-check', 'help')]
   [string]$Command = 'list',
   [Parameter(Position = 1)]
   [string]$Query = '',
   [switch]$Json,
+  [switch]$Force,
   [string]$OutputDirectory = 'C:\Users\guyue\.agents\skills\local-toolchain',
   [string]$WrapperPath = ''
 )
@@ -56,6 +57,97 @@ function Resolve-Exe {
     if ($c) { return $c.Source }
   }
   return $null
+}
+
+function Get-GbkEncoding {
+  try { return [System.Text.Encoding]::GetEncoding(936) }
+  catch {
+    [void][System.Text.CodePagesEncodingProvider]::Instance
+    return [System.Text.Encoding]::GetEncoding(936)
+  }
+}
+
+function Get-GbkText {
+  param([string]$Path)
+  return (Get-GbkEncoding).GetString([System.IO.File]::ReadAllBytes($Path))
+}
+
+function Write-GbkText {
+  param([string]$Path, [string]$Text)
+  [System.IO.File]::WriteAllBytes($Path, (Get-GbkEncoding).GetBytes($Text))
+}
+
+function Invoke-Preflight {
+  $problems = [System.Collections.Generic.List[object]]::new()
+  $specs = @(Get-Specs)
+  foreach ($s in $specs) {
+    if ($s.exe) {
+      # Explicit paths are authoritative: a stale path must be reported even when a same-named command is on PATH.
+      if (-not (Test-Path -LiteralPath $s.exe)) {
+        $problems.Add([pscustomobject]@{ kind = 'tool'; id = $s.id; target = $s.exe })
+      }
+    } else {
+      $exe = Resolve-Exe -CommandName $s.command
+      if (-not $exe -or -not (Test-Path -LiteralPath $exe)) {
+        $problems.Add([pscustomobject]@{ kind = 'tool'; id = $s.id; target = $s.command })
+      }
+    }
+  }
+  foreach ($p in @($OverridesPath, $ChannelsPath, $ReaCheckPath, $TemplatePath, $QueryTemplatePath)) {
+    if (-not (Test-Path -LiteralPath $p)) {
+      $problems.Add([pscustomobject]@{ kind = 'source'; id = (Split-Path -Leaf $p); target = $p })
+    }
+  }
+  $cfgPath = Join-Path $ScriptRoot 'rea-env.json'
+  if (Test-Path -LiteralPath $cfgPath) {
+    $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($cfg.generate) {
+      $template = Join-Path $ScriptRoot $cfg.template
+      if (-not (Test-Path -LiteralPath $template)) {
+        $problems.Add([pscustomobject]@{ kind = 'template'; id = 'rea-mcp-template'; target = $template })
+      }
+    }
+  }
+  return $problems.ToArray()
+}
+
+function Publish-ReaWrapper {
+  param([array]$Tools)
+  $cfg = Get-Content -LiteralPath $ReaCheckPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  if (-not $cfg.generate) {
+    Write-Host 'REA wrapper: generation disabled in rea-env.json; skipped.'
+    return
+  }
+  $templatePath = Join-Path $ScriptRoot $cfg.template
+  if (-not (Test-Path -LiteralPath $templatePath)) {
+    throw "Missing REA wrapper template: $templatePath"
+  }
+  $toolMap = @{}
+  foreach ($t in $Tools) { $toolMap[$t.id] = $t }
+  $text = Get-GbkText -Path $templatePath
+  foreach ($m in $cfg.env_map) {
+    $tool = $toolMap[$m.tool]
+    if ($tool -and $tool.status -eq 'installed' -and $tool.path) {
+      $value = $tool.path
+      $levels = if ($null -ne $m.levels) { [int]$m.levels } else { 0 }
+      for ($i = 0; $i -lt $levels; $i++) { $value = Split-Path -Path $value -Parent }
+      $text = $text.Replace('{{' + $m.env + '}}', $value)
+    } else {
+      $text = $text.Replace('set "' + $m.env + '={{' + $m.env + '}}"', 'REM set "' + $m.env + '="')
+    }
+  }
+  $leftover = @([regex]::Matches($text, '\{\{[A-Z_]+\}\}') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+  if ($leftover.Count -gt 0) {
+    throw "Unresolved REA wrapper placeholders: $($leftover -join ', ')"
+  }
+  # Enforce CRLF here instead of relying on the template's checkout line endings.
+  $text = [regex]::Replace($text, '(?<!\r)\n', "`r`n")
+  $wrapper = $cfg.wrapper_path
+  if ($cfg.backup_existing -and (Test-Path -LiteralPath $wrapper)) {
+    Copy-Item -LiteralPath $wrapper -Destination "$wrapper.bak" -Force
+  }
+  Write-GbkText -Path $wrapper -Text $text
+  Write-Host "Published: $wrapper"
 }
 
 function New-ToolRecord {
@@ -330,6 +422,7 @@ function Refresh-Inventory {
   Write-Host "Refreshed: $QueryPath"
   Write-Host "Refreshed: $SkillPath"
   Write-Host ("Tools: {0} installed, {1} missing, {2} total" -f $inventory.summary.installed, $inventory.summary.missing, $inventory.summary.total)
+  Publish-ReaWrapper -Tools $tools
 }
 
 function Get-Inventory {
@@ -513,7 +606,32 @@ function Invoke-ReaCheck {
 }
 
 switch ($Command) {
+  'preflight' {
+    $problems = @(Invoke-Preflight)
+    if ($problems.Count -eq 0) {
+      Write-Host ("Preflight: OK ({0} tool paths, all source files present)" -f @(Get-Specs).Count)
+      exit 0
+    }
+    Write-Host ("Preflight FAILED: {0} problem(s); nothing was written." -f $problems.Count)
+    foreach ($p in $problems) { Write-Host ("  [{0}] {1} -> {2}" -f $p.kind, $p.id, $p.target) }
+    exit 2
+  }
   'refresh' {
+    Write-Host '== Preflight =='
+    $problems = @(Invoke-Preflight)
+    if ($problems.Count -gt 0 -and -not $Force) {
+      Write-Host ("Preflight FAILED: {0} problem(s); nothing was written." -f $problems.Count)
+      foreach ($p in $problems) { Write-Host ("  [{0}] {1} -> {2}" -f $p.kind, $p.id, $p.target) }
+      Write-Host 'Fix the paths above, then run refresh again. Use -Force to ignore preflight and regenerate anyway.'
+      exit 2
+    }
+    if ($problems.Count -gt 0) {
+      Write-Host ("Preflight: {0} problem(s) ignored (-Force)." -f $problems.Count)
+      foreach ($p in $problems) { Write-Host ("  [{0}] {1} -> {2}" -f $p.kind, $p.id, $p.target) }
+    } else {
+      Write-Host ("Preflight: OK ({0} tool paths)" -f @(Get-Specs).Count)
+    }
+    Write-Host '== Generate inventory and skill =='
     Refresh-Inventory
   }
   'list' {
@@ -578,13 +696,15 @@ Usage:
   $RunHint find <query>     Filter by id/name/category/path/tag/notes
   $RunHint config           Show important machine-specific configuration
   $RunHint doctor           Check core tools
+  $RunHint preflight        Check every tool path and source file without writing anything
   $RunHint rea-check        Read-only validation of rea-mcp.cmd against the inventory
-  $RunHint refresh          Regenerate inventory.json / inventory.md / query.ps1 / SKILL.md
+  $RunHint refresh          Preflight, then regenerate inventory/skill and publish rea-mcp.cmd
   $RunHint raw              Output full JSON manifest
   $RunHint md               Output Markdown mirror
   $RunHint help             Show this help
 
 Add -Json to list/find/config/rea-check for JSON output.
+Add -Force to refresh to bypass a failed preflight (not recommended; the generated inventory will mark missing tools as missing).
 Add -OutputDirectory <path> to write generated files elsewhere; default is C:\Users\guyue\.agents\skills\local-toolchain.
 Add -WrapperPath <path> to rea-check a copy instead of the live rea-mcp.cmd.
 "@ | Write-Host
