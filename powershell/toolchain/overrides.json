@@ -33,7 +33,7 @@
       "8-jre-x86=C:\\Program Files (x86)\\Java\\latest\\jre-1.8",
       "8-java8path=C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\java8path",
       "11-zulu-jre=C:\\Program Files\\Zulu\\zulu-11-jre",
-      "25-rea-active=C:\\Program Files\\Microsoft\\jdk-25.0.5.102-hotspot",
+      "25-rea-active=C:\\Program Files\\Microsoft\\jdk-25.0.5.103-hotspot",
       "25-android-studio-jbr=C:\\Users\\guyue\\AppData\\Local\\Programs\\Android Studio\\jbr"
     ],
     "excluded_tool_root": "D:\\Tools",
@@ -61,7 +61,7 @@
     "git_bash_note": "Get-Command bash resolves to C:\\WINDOWS\\system32\\bash.exe (WSL/Windows launcher), not Git Bash. Use C:\\Program Files\\Git\\bin\\bash.exe for Git Bash.",
     "tshark_note": "TShark was installed without Npcap. It can parse offline pcap/pcapng files but cannot do native live capture. Use Reqable for live traffic.",
     "rea_note": "REA MCP is disabled by default. Connect/disconnect temporarily through the OpenCode experimental MCP API. Do not run rea-agents setup --client; skill-only updates are safe.",
-    "java_home_note": "Process JAVA_HOME is C:\\Program Files\\Java\\jdk-17, but rea-mcp.cmd overrides JAVA_HOME to the winget-installed Microsoft JDK 25 at C:\\Program Files\\Microsoft\\jdk-25.0.5.102-hotspot, required by Ghidra 12.2.",
+    "java_home_note": "Process JAVA_HOME is C:\\Program Files\\Java\\jdk-17, but rea-mcp.cmd overrides JAVA_HOME to the winget-installed Microsoft JDK 25 at C:\\Program Files\\Microsoft\\jdk-25.0.5.103-hotspot, required by Ghidra 12.2. When winget bumps the JDK 25 patch folder, update toolchain.ps1, overrides.json and rea-mcp.cmd together, then refresh.",
     "java_alias_note": "Prefer non-versioned Java junctions when a path is needed: C:\\Program Files\\Java\\latest\\jdk-21, C:\\Program Files\\Java\\latest\\jre-1.8, C:\\Program Files (x86)\\Java\\latest\\jre-1.8, and C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\java8path. They track the installed patch version automatically; JDK 17 and Zulu 11 paths are already version-free.",
     "encoding_note": "rea-mcp.cmd is GBK/CP936 with CRLF and no BOM. This toolchain JSON/Markdown is UTF-8 no BOM.",
     "visual_studio_note": "Visual Studio 18 Community (18.12.12412.261) is installed at C:\\Program Files\\Microsoft Visual Studio\\18\\Community. It bundles MSVC 14.52.37025 (cl 19.52.37029), MSBuild, CMake 4.3.1-msvc1 and Ninja 1.13.2. cl/link/lib/dumpbin are NOT on PATH: call VC\\Auxiliary\\Build\\vcvars64.bat or Common7\\Tools\\VsDevCmd.bat first. vswhere.exe lives under C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer.",
@@ -196,7 +196,7 @@
       "value": "C:\\Program Files\\Java\\latest\\jdk-21; C:\\Program Files\\Java\\latest\\jre-1.8; C:\\Program Files (x86)\\Java\\latest\\jre-1.8; C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\java8path",
       "scope": "user",
       "usage": "When a command or script needs a Java home, prefer these stable junctions instead of versioned directories such as jdk-21.0.13.0.2 or jre1.8.0_513. All four were verified to resolve to the current installs (21.0.13.0.2 and 1.8.0_513).",
-      "notes": "JDK 17 (C:\\Program Files\\Java\\jdk-17) and Zulu 11 JRE are already version-free. Java 25 has no junction; the only installed JDK 25 is the winget Microsoft install at C:\\Program Files\\Microsoft\\jdk-25.0.5.102-hotspot. The Java 8 JDK and the earlier code-tools JDK 25 ZIP copy were both removed in 2026-11."
+      "notes": "JDK 17 (C:\\Program Files\\Java\\jdk-17) and Zulu 11 JRE are already version-free. Java 25 has no junction; the only installed JDK 25 is the winget Microsoft install at C:\\Program Files\\Microsoft\\jdk-25.0.5.103-hotspot (winget 25.0.5.103). The Java 8 JDK and the earlier code-tools JDK 25 ZIP copy were both removed in 2026-11."
     },
     {
       "id": "visual-studio",
