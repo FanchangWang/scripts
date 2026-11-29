@@ -2,6 +2,13 @@
 # 分层：语言特异规则放 <语言>/.gitattributes；项目特异规则放 <子项目>/.gitattributes
 * text=auto eol=lf
 
+# Windows 脚本/系统文件：保留原始字节与 CRLF，不按 LF 规范化
+# 这些文件常为 GBK/ANSI 编码，被 Git 当文本改写后会破坏行尾或内容
+*.bat binary
+*.cmd binary
+*.vbs binary
+*.reg binary
+
 # 通用二进制格式
 *.zip binary
 *.png binary
