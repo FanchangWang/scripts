@@ -140,7 +140,7 @@
     "fastboot": { "channel": "android-studio", "note": "SDK platform-tools。" },
     "apktool-3": { "channel": "manual-fixed", "note": "官方 JAR，手动下载固定版本；REA 活动版本 3.0.3。" },
     "apktool-2": { "channel": "manual-fixed", "note": "旧版 2.9.3 保留，不自动升级。" },
-    "jadx-headless-mcp": { "channel": "manual-fixed", "note": "独立 MCP JAR 0.7.1，手动固定；winget 的 jadx 1.5.7 是 GUI 主程序，不要混用。" },
+    "jadx-headless-mcp": { "channel": "manual-fixed", "note": "独立 MCP JAR，手动固定。已升级到 0.8.0（REA 6.10.1 审计版本，SHA-256 4b9a01c23845c123c217840182d2b5f2c26a7ca20dec3d08810b310fc80a2372），0.7.1 保留用于回滚；winget 的 jadx 1.5.7 是 GUI 主程序，不要混用。" },
     "ilspycmd": { "channel": "dotnet-tool", "check": "dotnet tool update --global ilspycmd --check", "upgrade": "dotnet tool update --global ilspycmd" },
     "kuna": { "channel": "manual-fixed", "note": "官方 ZIP，手动固定 1.1003；容忍 REA 的 unsupported_host 警告。" },
     "java-jdk25": { "channel": "winget", "package": "Microsoft.OpenJDK.25", "note": "Microsoft JDK 25，REA/Ghidra 使用；不要用其他 JDK 覆盖。" },
