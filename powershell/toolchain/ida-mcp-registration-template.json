@@ -1,0 +1,10 @@
+{
+  "command": "{{IDA_MCP_EXE}}",
+  "args": ["stdio", "--agent=rea"],
+  "mode": "headless",
+  "protocol": "hexrays",
+  "env": {
+    "IDADIR": "{{IDADIR}}",
+    "IDA_NEXUS_IDALIB_ONLY": "1"
+  }
+}

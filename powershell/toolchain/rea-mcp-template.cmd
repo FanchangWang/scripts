@@ -7,7 +7,7 @@ REM 所有 AI 客户端的 REA MCP command 都指向本文件 请使用绝对路径
 REM 维护原则 只改本文件 客户端配置里不要再写 environment 或 env
 REM 状态约定 未被 REM 注释的 set 行表示本机已确认存在
 REM         以 REM set 开头的行表示 REA 支持但本机未安装 或仅 Linux/macOS 可用
-REM 版本原则 外部依赖按 REA 6.10.1 支持或推荐的版本安装 旧版本仅保留备查
+REM 版本原则 外部依赖按 REA 7.0.0 支持或推荐的版本安装 旧版本仅保留备查
 REM 分组索引 1 JVM与运行时  2 原生反编译引擎  3 离线二进制诊断  4 Android
 REM         5 .NET  6 网络与浏览器  7 Linux专用  8 macOS专用
 REM         9 REA协议调优  10 Ghidra细项  11 内置能力  12 启动命令
@@ -40,14 +40,14 @@ set "REA_IDA_MCP_CONFIG={{REA_IDA_MCP_CONFIG}}"
 set "IDADIR={{IDADIR}}"
 REM IDA 旧版 7.7 位于 code-tools\binary-analysis\ida-pro 仅供 BinDiff 比对
 
-REM Ghidra 12.2 是 REA 6.10.1 验证版本 目录下应含 support 与 Ghidra 子目录
+REM Ghidra 12.2 是 REA 7.0.0 验证版本 目录下应含 support 与 Ghidra 子目录
 set "GHIDRA_INSTALL_DIR={{GHIDRA_INSTALL_DIR}}"
 REM 旧版 Ghidra 12.1.4 保留在 code-tools\binary-analysis\ghidra\12.1.4 备用
 REM 12.2 安装包 ghidra_12.2_PUBLIC_20261016.zip 保留在 ghidra 根目录
 REM 12.2 的 application.java.min 为 25 所以 JAVA_HOME 必须指向 JDK 25
 
 REM Kuna 开源反编译器 使用用户指定的 1.1003 Windows x64 发行版
-REM REA 6.10.1 验证版本为 1.1000 1.1003 可运行但 doctor 与 Evidence 会标为未验证
+REM REA 7.0.0 验证版本为 1.1000 1.1003 可运行但 doctor 与 Evidence 会标为未验证
 REM REA Kuna 提供端目前不支持 Windows 主机 此路径仅作预留与未来迁移使用
 set "REA_KUNA_COMMAND={{REA_KUNA_COMMAND}}"
 REM Kuna --version 实测输出 kuna 1.1003

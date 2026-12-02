@@ -20,9 +20,12 @@ $TemplatePath = Join-Path $ScriptRoot 'skill-template.md'
 $QueryTemplatePath = Join-Path $ScriptRoot 'query-template.ps1'
 $QueryPath = Join-Path $OutputDirectory 'query.ps1'
 $ReaCheckPath = Join-Path $ScriptRoot 'rea-env.json'
+$IdaRegistrationTemplatePath = Join-Path $ScriptRoot 'ida-mcp-registration-template.json'
 $ChannelsPath = Join-Path $ScriptRoot 'update-channels.json'
 $Today = (Get-Date).ToString('yyyy-MM-dd')
 $RunHint = 'pwsh.exe -NoProfile -File "' + $PSCommandPath + '"'
+# 单个工具版本探测的上限（秒）。超过即杀掉进程树，用已读到的输出继续，避免 refresh 永久卡住。
+$VersionProbeTimeoutSeconds = 10
 
 function Write-Utf8NoBom {
   param([string]$Path, [string]$Text)
@@ -34,19 +37,53 @@ function Write-Utf8NoBom {
 }
 
 function Get-VersionText {
-  param([string]$Exe, [string[]]$Argv)
+  param([string]$Exe, [string[]]$Argv, [int]$TimeoutSeconds = 0)
   if (-not $Exe -or -not $Argv -or $Argv.Count -eq 0) { return $null }
+  $timeout = if ($TimeoutSeconds -gt 0) { $TimeoutSeconds } else { $VersionProbeTimeoutSeconds }
+
+  # 用 Process 而不是 `&`：像 apktool.bat 这类批处理在非交互模式下会 `pause`，
+  # 直接调用会永久阻塞 refresh。超时后杀掉整个进程树，再用已读到的输出。
+  $psi = [System.Diagnostics.ProcessStartInfo]::new()
+  $ext = [System.IO.Path]::GetExtension($Exe).ToLowerInvariant()
   try {
-    $raw = & $Exe @Argv 2>&1 6>&1
-    $line = $raw |
-      ForEach-Object { $_.ToString() } |
-      Where-Object { $_ -match '\S' } |
-      Select-Object -First 1
-    if (-not $line) { return $null }
-    return (($line -replace '\s+', ' ').Trim())
+    if ($ext -in @('.bat', '.cmd')) {
+      # 用 ArgumentList 交给 .NET 拼命令行；手写 `"{exe}" {args}` 会被 cmd /c 的首尾引号规则吃掉末尾引号。
+      $psi.FileName = $env:ComSpec
+      [void]$psi.ArgumentList.Add('/c')
+      [void]$psi.ArgumentList.Add($Exe)
+      foreach ($a in $Argv) { [void]$psi.ArgumentList.Add([string]$a) }
+    } else {
+      $psi.FileName = $Exe
+      foreach ($a in $Argv) { [void]$psi.ArgumentList.Add([string]$a) }
+    }
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $proc = [System.Diagnostics.Process]::Start($psi)
   } catch {
     return $null
   }
+  if (-not $proc) { return $null }
+
+  $outTask = $proc.StandardOutput.ReadToEndAsync()
+  $errTask = $proc.StandardError.ReadToEndAsync()
+  $timedOut = -not $proc.WaitForExit($timeout * 1000)
+  if ($timedOut) {
+    Write-Host ("  [probe] timeout {0}s, killing: {1} {2}" -f $timeout, (Split-Path -Leaf $Exe), ($Argv -join ' '))
+    try { $proc.Kill($true) } catch { }
+  }
+  try { $proc.WaitForExit() } catch { }
+  $stdout = try { $outTask.GetAwaiter().GetResult() } catch { '' }
+  $stderr = try { $errTask.GetAwaiter().GetResult() } catch { '' }
+
+  $lines = @()
+  foreach ($block in @($stdout, $stderr)) {
+    if ($block) { $lines += ($block -split "`r?`n") }
+  }
+  $line = $lines | Where-Object { $_ -match '\S' } | Select-Object -First 1
+  if (-not $line) { return $null }
+  return (($line -replace '\s+', ' ').Trim())
 }
 
 function Resolve-Exe {
@@ -93,7 +130,7 @@ function Invoke-Preflight {
       }
     }
   }
-  foreach ($p in @($OverridesPath, $ChannelsPath, $ReaCheckPath, $TemplatePath, $QueryTemplatePath)) {
+  foreach ($p in @($OverridesPath, $ChannelsPath, $ReaCheckPath, $IdaRegistrationTemplatePath, $TemplatePath, $QueryTemplatePath)) {
     if (-not (Test-Path -LiteralPath $p)) {
       $problems.Add([pscustomobject]@{ kind = 'source'; id = (Split-Path -Leaf $p); target = $p })
     }
@@ -148,6 +185,134 @@ function Publish-ReaWrapper {
   }
   Write-GbkText -Path $wrapper -Text $text
   Write-Host "Published: $wrapper"
+}
+
+function Publish-IdaRegistration {
+  param([array]$Tools)
+  $cfg = if (Test-Path -LiteralPath $ReaCheckPath) {
+    Get-Content -LiteralPath $ReaCheckPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  } else { $null }
+  if ($cfg -and $cfg.generate -eq $false) {
+    Write-Host 'IDA MCP registration: generation disabled in rea-env.json; skipped.'
+    return
+  }
+  if (-not (Test-Path -LiteralPath $IdaRegistrationTemplatePath)) {
+    throw "Missing IDA MCP registration template: $IdaRegistrationTemplatePath"
+  }
+  $toolMap = @{}
+  foreach ($t in $Tools) { $toolMap[$t.id] = $t }
+  $server = $toolMap['ida-mcp']
+  $ida = $toolMap['ida-pro']
+  $registration = $toolMap['ida-mcp-registration']
+  if (-not $server -or -not $ida -or -not $registration) {
+    throw 'IDA MCP registration needs ida-mcp, ida-pro and ida-mcp-registration tool records.'
+  }
+  if ($server.status -ne 'installed' -or $ida.status -ne 'installed') {
+    throw 'ida-mcp or ida-pro is not installed; refusing to publish an IDA MCP registration.'
+  }
+  $exeJson = $server.path.Replace('\', '\\')
+  $idaDirJson = (Split-Path -Path $ida.path -Parent).Replace('\', '\\')
+  $text = Get-Content -LiteralPath $IdaRegistrationTemplatePath -Raw -Encoding UTF8
+  $text = $text.Replace('{{IDA_MCP_EXE}}', $exeJson).Replace('{{IDADIR}}', $idaDirJson)
+  $leftover = @([regex]::Matches($text, '\{\{[A-Za-z_]+\}\}') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+  if ($leftover.Count -gt 0) {
+    throw "Unresolved IDA MCP registration placeholders: $($leftover -join ', ')"
+  }
+  $parsed = $null
+  try { $parsed = $text | ConvertFrom-Json }
+  catch { throw "Generated IDA MCP registration is not valid JSON: $($_.Exception.Message)" }
+  # 占位符换成路径后若模板结构被改坏，这里会静默写出一个「合法但无用」的注册文件，先自检。
+  if ((Test-PathExactlyEqual $parsed.command $server.path) -eq $false) {
+    throw "Generated IDA MCP registration command '$($parsed.command)' does not match $($server.path)."
+  }
+  if ((Test-PathExactlyEqual $parsed.env.IDADIR (Split-Path -Path $ida.path -Parent)) -eq $false) {
+    throw "Generated IDA MCP registration IDADIR '$($parsed.env.IDADIR)' does not match $(Split-Path -Path $ida.path -Parent)."
+  }
+  $target = $registration.path
+  if (Test-Path -LiteralPath $target) {
+    Copy-Item -LiteralPath $target -Destination "$target.bak" -Force
+  }
+  Write-Utf8NoBom -Path $target -Text $text
+  Write-Host "Published: $target"
+}
+
+function Test-IdaRegistration {
+  param(
+    [hashtable]$ToolMap,
+    [hashtable]$Active,
+    [System.Collections.Generic.List[object]]$Results
+  )
+
+  $registration = $ToolMap['ida-mcp-registration']
+  if (-not $registration) {
+    Add-ReaCheckResult 'ERROR' 'ida-registration' 'Inventory has no ida-mcp-registration record' $Results
+    return
+  }
+  $path = if ($Active.ContainsKey('REA_IDA_MCP_CONFIG')) { $Active['REA_IDA_MCP_CONFIG'] } else { $registration.path }
+  if (-not $path) {
+    Add-ReaCheckResult 'ERROR' 'ida-registration' 'REA_IDA_MCP_CONFIG is empty' $Results
+    return
+  }
+  if (-not (Test-Path -LiteralPath $path)) {
+    Add-ReaCheckResult 'ERROR' 'ida-registration' "IDA MCP registration not found: $path" $Results
+    return
+  }
+
+  $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+  $leftover = @([regex]::Matches($raw, '\{\{[A-Za-z_]+\}\}') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+  if ($leftover.Count -gt 0) {
+    Add-ReaCheckResult 'ERROR' 'ida-registration' "Unresolved placeholders: $($leftover -join ', ')" $Results
+    return
+  }
+  $obj = $null
+  try { $obj = $raw | ConvertFrom-Json }
+  catch {
+    Add-ReaCheckResult 'ERROR' 'ida-registration' "Not valid JSON: $($_.Exception.Message)" $Results
+    return
+  }
+
+  $problems = @()
+  $server = $ToolMap['ida-mcp']
+  $ida = $ToolMap['ida-pro']
+
+  $command = if ($obj.command) { [string]$obj.command } else { '' }
+  if (-not $command) {
+    $problems += 'command 缺失'
+  } elseif (-not (Test-Path -LiteralPath $command)) {
+    $problems += "command 指向不存在的路径：$command"
+  }
+  if ($server) {
+    if (-not (Test-PathExactlyEqual $command $server.path)) {
+      $problems += "command 应为 $($server.path)"
+    }
+  } else {
+    Add-ReaCheckResult 'WARN' 'ida-registration' 'Inventory 缺少 ida-mcp 记录，未核对 command' $Results
+  }
+
+  $idaDir = if ($obj.env) { [string]$obj.env.IDADIR } else { '' }
+  if ($ida) {
+    $expected = Split-Path -Path $ida.path -Parent
+    if (-not (Test-PathExactlyEqual $idaDir $expected)) {
+      $problems += "IDADIR 应为 $expected"
+    }
+  } else {
+    Add-ReaCheckResult 'WARN' 'ida-registration' 'Inventory 缺少 ida-pro 记录，未核对 IDADIR' $Results
+  }
+
+  if ($obj.protocol -ne 'hexrays') { $problems += "protocol 应为 hexrays（实际 $($obj.protocol)）" }
+  if ($obj.mode -ne 'headless') { $problems += "mode 应为 headless（实际 $($obj.mode)）" }
+  $argList = @($obj.args | ForEach-Object { [string]$_ })
+  if (-not ($argList -contains 'stdio')) { $problems += 'args 缺少 stdio' }
+  if (-not ($argList -contains '--agent=rea')) { $problems += 'args 缺少 --agent=rea' }
+  if ($obj.env -and ([string]$obj.env.IDA_NEXUS_IDALIB_ONLY) -ne '1') {
+    $problems += 'IDA_NEXUS_IDALIB_ONLY 应为 1（idalib 后端）'
+  }
+
+  if ($problems.Count -gt 0) {
+    Add-ReaCheckResult 'ERROR' 'ida-registration' ("与生成规则不符：" + ($problems -join '；')) $Results
+  } else {
+    Add-ReaCheckResult 'OK' 'ida-registration' 'headless/hexrays；command 与 IDADIR 与清单一致' $Results
+  }
 }
 
 function New-ToolRecord {
@@ -247,9 +412,9 @@ function Get-Specs {
     @{ id='fastboot'; name='fastboot'; category='binary-analysis'; exe='C:\Users\guyue\AppData\Local\Android\Sdk\platform-tools\fastboot.exe'; args=@('--version'); source='Android SDK'; notes='platform-tools fastboot for bootloader/firmware operations.'; tags=@('android','fastboot') },
     @{ id='apktool-3'; name='Apktool 3.0.3 (active)'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\android-apk\apktool\3.0.3\apktool.bat'; args=@('--version'); source='official JAR'; notes='Active REA setting REA_APKTOOL_COMMAND.'; tags=@('rea','android','apk') },
     @{ id='apktool-2'; name='Apktool 2.9.3 (retained)'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\android-apk\apktool\2.9.3\apktool.bat'; args=@('--version'); source='official JAR'; notes='Old version retained for compatibility; not the active REA command.'; tags=@('android','apk') },
-    @{ id='jadx-headless-mcp'; name='JADX Headless MCP'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\android-apk\jadx-headless-mcp\jadx-headless-mcp-0.8.0-all.jar'; args=$null; source='official JAR'; static_version='0.8.0'; kind='jar'; notes='0.8.0, audited release pinned by REA 6.10.1 (SHA-256 4b9a01c23845c123c217840182d2b5f2c26a7ca20dec3d08810b310fc80a2372). 0.7.1 retained for rollback. REA setting REA_JADX_MCP_JAR. Java 25 is compatible.'; tags=@('rea','android','jar') },
+    @{ id='jadx-headless-mcp'; name='JADX Headless MCP'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\android-apk\jadx-headless-mcp\jadx-headless-mcp-0.8.0-all.jar'; args=$null; source='official JAR'; static_version='0.8.0'; kind='jar'; notes='0.8.0, audited release pinned by REA 7.0.0 (SHA-256 4b9a01c23845c123c217840182d2b5f2c26a7ca20dec3d08810b310fc80a2372). 0.7.1 retained for rollback. REA setting REA_JADX_MCP_JAR. Java 25 is compatible.'; tags=@('rea','android','jar') },
     @{ id='ilspycmd'; name='ilspycmd'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\dotnet-decompilers\ilspycmd\11.2.0.10050\.store\ilspycmd\11.2.0.10050\ilspycmd.win-x64\11.2.0.10050\tools\any\win-x64\ilspycmd.exe'; args=@('--version'); source='dotnet tool'; notes='11.2.0.10050. REA setting REA_ILSPY_CMD_PATH.'; tags=@('rea','dotnet','decompiler') },
-    @{ id='kuna'; name='Kuna'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\binary-analysis\kuna\1.1003\kuna-v1.1003-windows-x86_64\kuna.exe'; args=@('--version'); source='official ZIP (GitHub accelerated)'; notes='1.1003. REA setting REA_KUNA_COMMAND. REA 6.10.1 expects 1.1000 and reports unsupported_host on Windows; this warning is expected.'; tags=@('rea','kuna','java') },
+    @{ id='kuna'; name='Kuna'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\binary-analysis\kuna\1.1003\kuna-v1.1003-windows-x86_64\kuna.exe'; args=@('--version'); source='official ZIP (GitHub accelerated)'; notes='1.1003. REA setting REA_KUNA_COMMAND. REA 7.0.0 verifies 1.1000 and reports unsupported_host on Windows; both warnings are expected.'; tags=@('rea','kuna','java') },
     @{ id='java-jdk25'; name='Java JDK 25 (winget, REA active)'; category='runtime'; exe='C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot\bin\java.exe'; args=@('-version'); source='winget/Microsoft'; notes='25.0.5.1 LTS (winget 25.0.5.103). rea-mcp.cmd overrides process JAVA_HOME to this winget install; Ghidra 12.2 requires Java 25 and JADX accepts Java 17+. When winget bumps the patch folder, update this path AND rea-mcp.cmd together, then refresh.'; tags=@('java','jdk','rea') },
     @{ id='java-jdk21'; name='Java JDK 21'; category='runtime'; exe='C:\Program Files\Java\latest\jdk-21\bin\java.exe'; args=@('-version'); source='official installer'; notes='21.0.13.0.2 LTS. Uses the non-versioned latest\jdk-21 junction.'; tags=@('java','jdk') },
     @{ id='java-jdk17'; name='Java JDK 17 (process JAVA_HOME)'; category='runtime'; exe='C:\Program Files\Java\jdk-17\bin\java.exe'; args=@('-version'); source='official installer'; notes='17.0.12 LTS. This is the process JAVA_HOME; REA wrapper overrides it to JDK 25.'; tags=@('java','jdk','JAVA_HOME') },
@@ -260,11 +425,11 @@ function Get-Specs {
     @{ id='java-studio-jbr'; name='Android Studio bundled JBR'; category='runtime'; exe='C:\Users\guyue\AppData\Local\Programs\Android Studio\jbr\bin\java.exe'; args=@('-version'); source='Android Studio'; notes='25.0.4 JBR bundled with Android Studio. Intended for the IDE, not a general JAVA_HOME.'; tags=@('java','jbr','android') },
     @{ id='ghidra'; name='Ghidra'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\binary-analysis\ghidra\12.2.0\support\analyzeHeadless.bat'; args=$null; source='official ZIP'; static_version='12.2.0'; kind='install-dir'; notes='REA setting GHIDRA_INSTALL_DIR. Requires Java 25; old 12.1.4 install retained.'; tags=@('rea','ghidra') },
     @{ id='ida-pro'; name='IDA Professional'; category='binary-analysis'; exe='C:\Program Files\IDA Professional 9.4\ida.exe'; args=$null; source='license/installer'; static_version='9.4'; kind='install-dir'; notes='REA setting IDADIR points to C:\Program Files\IDA Professional 9.4.'; tags=@('rea','ida') },
-    @{ id='ida-mcp-config'; name='IDA MCP config'; category='mcp'; exe='C:\Users\guyue\.local\share\rea\ida-mcp.json'; args=$null; source='manual'; static_version=$null; kind='config'; notes='REA_IDA_MCP_CONFIG. Restored to legacy idalib-mcp headless registration because REA 6.10.1 cannot read the official hexrays profile; backup at ida-mcp.json.bak.'; tags=@('rea','ida','config') },
-    @{ id='ida-mcp'; name='Official Hex-Rays IDA MCP'; category='mcp'; command='ida-mcp'; exe='C:\Users\guyue\.local\bin\ida-mcp.exe'; args=$null; source='uv'; static_version='20261028.0.3'; kind='executable'; notes='HexRaysSA/ida-mcp installed via uv tool; GUI plugin installed by uvx ida-hcli. MCP stdio verified. REA will use it once a release supports protocol=hexrays.'; tags=@('ida','mcp','hexrays','uv') },
+    @{ id='ida-mcp-registration'; name='IDA MCP registration'; category='mcp'; exe='C:\Users\guyue\.local\share\rea\ida-mcp.json'; args=$null; source='generated'; static_version=$null; kind='config'; notes='REA_IDA_MCP_CONFIG. Generated by `refresh` from ida-mcp-registration-template.json using ida-mcp and ida-pro paths; do not hand-edit. Official Hex-Rays IDA MCP via protocol=hexrays (headless stdio, idalib backend).'; tags=@('rea','ida','config','generated') },
+    @{ id='ida-mcp'; name='Official Hex-Rays IDA MCP'; category='mcp'; command='ida-mcp'; exe='C:\Users\guyue\.local\bin\ida-mcp.exe'; args=$null; source='uv'; static_version='20261028.0.3'; kind='executable'; notes='HexRaysSA/ida-mcp installed via uv tool; GUI plugin installed by uvx ida-hcli. Active REA IDA provider via protocol=hexrays (headless stdio, idalib backend). Verified with REA 7.0.0 on a Windows PE: analyze/list-procedures/function/decompile/instructions/search/xrefs all work.'; tags=@('ida','mcp','hexrays','uv') },
     @{ id='chrome'; name='Google Chrome'; category='network'; exe='C:\Program Files\Google\Chrome\Application\chrome.exe'; args=$null; source='official installer'; static_version=$null; kind='executable'; notes='REA setting REA_BROWSER_EXECUTABLE.'; tags=@('rea','browser') },
-    @{ id='rea-mcp'; name='REA MCP wrapper'; category='mcp'; exe='C:\Users\guyue\.local\bin\rea-mcp.cmd'; args=$null; source='manual'; static_version='6.10.1 via npx rea-agents@latest'; kind='script'; notes='Single source of truth for REA env paths. Disabled by default in clients; connect/disconnect via OpenCode API only.'; tags=@('rea','mcp','wrapper') },
-    @{ id='rea-skill'; name='REA skill'; category='mcp'; exe='C:\Users\guyue\.agents\skills\reverse-engineer-anything\SKILL.md'; args=$null; source='rea-agents'; static_version='v63 / 263 tools'; kind='skill'; notes='Shared skill at C:\Users\guyue\.agents\skills; OpenCode reads it automatically. Check with `npx.cmd -y rea-agents@latest doctor --skill --json`. Update with `npx.cmd -y rea-agents@latest setup --skill-client shared --skill` only; never use --client.'; tags=@('rea','skill') },
+    @{ id='rea-mcp'; name='REA MCP wrapper'; category='mcp'; exe='C:\Users\guyue\.local\bin\rea-mcp.cmd'; args=$null; source='manual'; static_version='7.0.0 via npx rea-agents@latest'; kind='script'; notes='Single source of truth for REA env paths. Disabled by default in clients; connect/disconnect via OpenCode API only.'; tags=@('rea','mcp','wrapper') },
+    @{ id='rea-skill'; name='REA skill'; category='mcp'; exe='C:\Users\guyue\.agents\skills\reverse-engineer-anything\SKILL.md'; args=$null; source='rea-agents'; static_version='v63 / 274 tools'; kind='skill'; notes='Shared skill at C:\Users\guyue\.agents\skills; OpenCode reads it automatically. Check with `npx.cmd -y rea-agents@latest doctor --skill --json`. Update with `npx.cmd -y rea-agents@latest setup --skill-client shared --skill` only; never use --client.'; tags=@('rea','skill') },
     @{ id='cloudflare-skills'; name='Cloudflare Skills'; category='mcp'; exe='C:\Users\guyue\.agents\skills'; args=$null; source='npx'; static_version='24 skills (cloudflare/skills)'; kind='install-dir'; notes='Installed globally into the shared .agents\skills directory with `npx.cmd -y skills add https://github.com/cloudflare/skills -g -a codex -s ''*'' -y`. Do not use --all or -a opencode (would write agent-private dirs). Update with `npx.cmd -y skills update -g`.'; tags=@('cloudflare','skill') },
     @{ id='cloudflare-mcp'; name='Cloudflare API MCP (remote)'; category='mcp'; exe='C:\Users\guyue\.config\opencode\opencode.jsonc'; args=$null; source='manual'; static_version=$null; kind='config'; notes='OpenCode remote MCP registration https://mcp.cloudflare.com/mcp (enabled). Requires OAuth on first use: `opencode mcp auth cloudflare`; cf auth login only authenticates the CLI.'; tags=@('cloudflare','mcp','remote') },
     @{ id='reqable-mcp'; name='Reqable MCP'; category='mcp'; exe='C:\Program Files\Reqable\mcp-server.exe'; args=$null; source='official installer'; static_version=$null; kind='executable'; notes='Disabled by default. Used for live traffic capture; TShark here is offline pcap only.'; tags=@('reqable','mcp','proxy') }
@@ -423,6 +588,7 @@ function Refresh-Inventory {
   Write-Host "Refreshed: $SkillPath"
   Write-Host ("Tools: {0} installed, {1} missing, {2} total" -f $inventory.summary.installed, $inventory.summary.missing, $inventory.summary.total)
   Publish-ReaWrapper -Tools $tools
+  Publish-IdaRegistration -Tools $tools
 }
 
 function Get-Inventory {
@@ -488,7 +654,7 @@ function Complete-ReaCheck {
     $errors = @($Results | Where-Object level -eq 'ERROR').Count
     $warnings = @($Results | Where-Object level -eq 'WARN').Count
     $oks = @($Results | Where-Object level -eq 'OK').Count
-    Write-Host ("REA wrapper check: {0} error(s), {1} warning(s), {2} OK" -f $errors, $warnings, $oks)
+    Write-Host ("REA check: {0} error(s), {1} warning(s), {2} OK" -f $errors, $warnings, $oks)
   }
   $problems = @($Results | Where-Object { $_.level -in @('ERROR', 'WARN') }).Count
   exit $(if ($problems -gt 0) { 1 } else { 0 })
@@ -601,6 +767,8 @@ function Invoke-ReaCheck {
       Add-ReaCheckResult 'ERROR' $name 'Missing: not an active set and not a REM set' $results
     }
   }
+
+  Test-IdaRegistration -ToolMap $toolMap -Active $active -Results $results
 
   Complete-ReaCheck -Results $results -Json:$Json
 }

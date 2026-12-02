@@ -5,7 +5,7 @@
 - There is no `toolchain.cmd` launcher. Use:
   `pwsh.exe -NoProfile -File "C:\Users\guyue\code\scripts\powershell\toolchain\toolchain.ps1" refresh`
 - `overrides.json` holds durable conventions and configuration facts.
-- `rea-env.json` holds the REA wrapper env mapping and generation settings; `refresh` generates `rea-mcp.cmd` from `rea-mcp-template.cmd`, and `rea-check` only validates it read-only.
+- `rea-env.json` holds the REA wrapper/IDA registration env mapping and generation settings; `refresh` generates `rea-mcp.cmd` from `rea-mcp-template.cmd` and `ida-mcp.json` from `ida-mcp-registration-template.json`. `rea-check` only validates them read-only.
 - `query-template.ps1` holds the AI-facing `query.ps1` generated into the skill.
 - `skill-template.md` holds the generated `SKILL.md` wording.
 - `toolchain.ps1` holds tool probes, refresh queries, and generation logic.

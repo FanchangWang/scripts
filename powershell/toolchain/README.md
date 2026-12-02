@@ -66,9 +66,9 @@ pwsh.exe -NoProfile -File $skillQuery doctor
 
 ## REA 包装器（rea-mcp.cmd）
 
-`C:\Users\guyue\.local\bin\rea-mcp.cmd` 现在由 `refresh` 自动拼装：它从 `rea-mcp-template.cmd` 出发，用当前清单里的工具路径替换 `{{环境变量名}}` 占位符，写回 GBK / CRLF / 无 BOM 的文件，并先备份为 `rea-mcp.cmd.bak`。
+`C:\Users\guyue\.local\bin\rea-mcp.cmd` 和 `C:\Users\guyue\.local\share\rea\ida-mcp.json`（IDA MCP 注册文件）都由 `refresh` 自动拼装：分别从 `rea-mcp-template.cmd` 和 `ida-mcp-registration-template.json` 出发，用当前清单里的工具路径替换占位符，写回并备份为 `.bak`。
 
-- 不要手改生成出来的 `rea-mcp.cmd`；要改行为就改模板或 `rea-env.json`。
+- 不要手改这两个生成文件；要改行为就改模板或 `rea-env.json`。
 - `rea-check` 只做只读校验，不会写文件。它检查：无 BOM + CRLF、启动命令 `npx.cmd -y rea-agents@latest mcp`、每个环境变量是有效 `set` 或 `REM set` 占位、路径存在且与清单一致、版本漂移（例如 apktool 指到保留的 2.9.3 而不是活动的 3.0.3）。有 error/warning 时退出码为 1。
 
 典型场景：winget 升级 JDK 25 后，`preflight` 会报 `java-jdk25` 路径不存在。只需在 `toolchain.ps1` 里改这一处 `exe`，再 `refresh`，新的 `JAVA_HOME` 会自动写进包装器。
@@ -128,6 +128,7 @@ REA skill 版本检查与更新：
 | `update-channels.json` | 每个工具的权威更新通道 |
 | `rea-env.json` | REA 包装器的环境变量映射与生成设置 |
 | `rea-mcp-template.cmd` | GBK/CRLF 的包装器模板，含 `{{ENV_NAME}}` 占位符 |
+| `ida-mcp-registration-template.json` | IDA MCP 注册文件的模板，含 `{{IDA_MCP_EXE}}` / `{{IDADIR}}` 占位符 |
 | `query-template.ps1` / `skill-template.md` | 生成 `query.ps1` / `SKILL.md` 的模板 |
 | `AGENTS.md` | 本目录给 AI 助手的项目说明 |
 
