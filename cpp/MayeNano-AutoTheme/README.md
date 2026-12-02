@@ -22,6 +22,7 @@ Maye Nano 快速启动器插件：跟随 Windows 浅色 / 深色模式**自动�
   - 主题文件丢失时自动弹出并提示重新选择；
   - 版本不支持时提示更新插件或禁用插件，功能静默。
 - 默认 Dark = `Black-1.json`，Light = `Default`。
+- 安装 / 升级脚本只替换 DLL，已有 `autotheme.ini` 保留；`-Force` 才重置配置。配置可选，缺失键使用 DLL 内置默认值，布尔键非法值自动回退。
 
 ## 目录结构
 
@@ -54,6 +55,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
 默认安装到 `C:\Users\guyue\AppData\Local\Programs\MayeNano`，可用 `-TargetDir` 覆盖。
+升级时只替换 DLL，已有的 `autotheme.ini` 会保留；需要重置配置时加 `-Force`。
 
 ## 发版
 

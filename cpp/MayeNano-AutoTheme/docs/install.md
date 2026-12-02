@@ -8,15 +8,21 @@
 pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
 ```
 
-默认目标目录是 `C:\Users\guyue\AppData\Local\Programs\MayeNano`，可用 `-TargetDir` 覆盖。脚本会复制：
+默认目标目录是 `C:\Users\guyue\AppData\Local\Programs\MayeNano`，可用 `-TargetDir` 覆盖。
 
-```
-Maye Nano 安装目录\plugin\mn.cc.arae.autotheme\
-├── mn.cc.arae.autotheme.dll   <- dist\
-└── autotheme.ini              <- config\
+脚本会：
+
+- 始终把 `dist\mn.cc.arae.autotheme.dll` 复制为 `plugin\mn.cc.arae.autotheme\mn.cc.arae.autotheme.dll`（升级主体）；
+- **仅在 `autotheme.ini` 不存在时**写入 `config\autotheme.ini` 模板；已存在的用户配置在升级时原样保留（包括注释和自定义主题）；
+- 在 `cfg.json` 的 `plugin` 数组中加入 `mn.cc.arae.autotheme`。
+
+需要把配置重置为默认值时，显式加 `-Force`：
+
+```powershell
+pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Force
 ```
 
-并在 `cfg.json` 的 `plugin` 数组中加入 `mn.cc.arae.autotheme`。
+`-Force` 会覆盖现有 `autotheme.ini`，丢失用户配置。脚本不会交互式询问，可无人值守运行。
 
 ## 配置（autotheme.ini）
 
@@ -29,6 +35,8 @@ Maye Nano 安装目录\plugin\mn.cc.arae.autotheme\
 | `DebugLog` | 0 | 1=写 `autotheme.log` 便于排查 |
 
 插件目录下会自动生成 `first-run.done` 标记：首次安装后第一次启动会自动弹一次设置窗口，之后不再因为首次安装而弹出。
+
+`autotheme.ini` 是可选的：文件或某个键不存在时，插件使用 DLL 内置的默认值。点击「保存」会把全部键（含 `DebugLog`）写回配置文件。布尔键只接受 `0/1`（也兼容 `true/false`），其他值会回退到默认值；`Light` / `Dark` 不会被自动改写，主题文件缺失时由插件弹出提示让用户重新选择。
 
 下拉列表从 `theme\*.json` 动态读取，第一项固定为 `Default`。
 
@@ -47,7 +55,7 @@ Maye Nano 安装目录\plugin\mn.cc.arae.autotheme\
 
 ## 版本兼容
 
-7.1+ 使用作者新增的官方 `LoadTheme` API（opcode 310），无需逆向入口。
+7.1+ 使用作者新增的官方 `LoadTheme` API（opcode 310），无需逆向入口，边框颜色也由该 API 内部更新。旧版本的内部主题函数不会更新 DWM 边框，插件会在调用后读取主题的 `win_border` 并补上。
 
 已内置版本表（旧版本直接查表，无需分析）：7.1.0.261127 → `0x181BC0`，7.0.1.261107 → `0x1819D0`，6.2.0.260501 → `0x17D970`，6.1.0.260422 → `0x17D920`，6.0.0.260417 → `0x17B150`。
 
