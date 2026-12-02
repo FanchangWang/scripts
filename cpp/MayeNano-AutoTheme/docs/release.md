@@ -3,6 +3,38 @@
 本插件的 release 发布在仓库 `FanchangWang/scripts`，tag 统一用 `mayenano-autotheme-` 前缀。
 发版前**必须先得到用户明确授权**（commit / push / 打 tag / 创建 release 都要授权）；没有授权只做本地改动和构建。
 
+## 0. 自动化发版（推荐）
+
+仓库已提供 `.github/workflows/mayenano-autotheme-release.yml`，推送 `mayenano-autotheme-v*` tag 时自动完成第 5~9 节：
+
+1. 校验 tag、源码 `PLUGIN_VERSION`、DLL 版本字符串一致；
+2. 从 tag 读取 `release-notes/vX.Y.Z.md`，生成 zip 并校验根目录正好三个文件；
+3. 创建或更新版本 release；
+4. 移动 `mayenano-autotheme-latest` tag，并更新 latest release 的附件与正文；
+5. 给更旧的版本 release 加“已过期”提示（幂等）。
+
+正常发版只需要：
+
+1. 更新 `PLUGIN_VERSION`、重新编译 DLL、同步文档；
+2. 新增 `release-notes/vX.Y.Z.md`（只写本版本变更，不写安装说明和最新版入口）；
+3. commit + push `main`；
+4. 打并推送版本 tag（**不要再手工创建 release**）。
+
+需要重跑时用 `workflow_dispatch`，它会从 tag 重新读取交付物：
+
+```powershell
+gh workflow run mayenano-autotheme-release.yml --repo FanchangWang/scripts -f version=X.Y.Z
+```
+
+本地等价命令（`-DryRun` 只校验和打包，不调用 `gh`）：
+
+```powershell
+pwsh -NoProfile -File cpp\MayeNano-AutoTheme\scripts\release.ps1 -Version X.Y.Z -DryRun
+pwsh -NoProfile -File cpp\MayeNano-AutoTheme\scripts\release.ps1 -Version X.Y.Z
+```
+
+自动化失败时，下面的第 4~9 节保留为手动兜底流程。
+
 ## 1. 版本号
 
 - **唯一配置源**：`src/p_AutoTheme.cpp` 顶部的 `#define PLUGIN_VERSION "x.y.z"`
@@ -20,6 +52,7 @@
 | `使用说明.txt` | 首行版本、功能列表、FAQ |
 | `docs/install.md` | `行为` 章节中与实际行为不一致的描述 |
 | `docs/release.md` | 本文件的“当前版本”与历史说明（如版本号变化） |
+| `release-notes/vX.Y.Z.md` | 本版本更新说明；自动化发版会读取它创建 release |
 
 改完文档后全文搜索旧版本号占位符，确认文档里没有写死任何具体版本（源码 `PLUGIN_VERSION` 里的版本号除外）。
 
@@ -31,6 +64,12 @@ cmd /c scripts\build.bat
 ```
 
 构建脚本写死了工具链路径（VS 18 Community / MSVC 14.52.37025 / Windows SDK 10.0.26100.0 / Clang 21），换机器时先改 `scripts\build.bat`。正常的 `_MN_Info C-linkage` 警告可以忽略。
+
+自动化发版前先本地校验打包（不会调用 `gh`）：
+
+```powershell
+pwsh -NoProfile -File scripts\release.ps1 -Version X.Y.Z -DryRun
+```
 
 验证（不要跳过）：
 
@@ -55,6 +94,8 @@ git push origin main
 
 ## 5. 打 tag
 
+自动化流程只需要打并推送**版本 tag**；latest tag 由 workflow 移动。下面两个 tag 的手工命令仅作为兜底：
+
 每个版本打两个 tag，都指向发版的 commit：
 
 ```powershell
@@ -69,6 +110,8 @@ git push origin mayenano-autotheme-vX.Y.Z mayenano-autotheme-latest
 如果 tag 已存在，先确认是误操作还是要覆盖；版本 tag 不要复用。
 
 ## 6. 制作发布包
+
+以下第 6~9 节是手动兜底流程；正常发版由 workflow 自动完成。
 
 zip 根目录必须正好是三个文件（与历史发版保持一致）：
 
@@ -109,9 +152,7 @@ release 标题统一格式：`Maye Nano Auto Theme 插件 <vx.y.z 或 latest>`�
 版本 release 正文和 latest 正文都要提醒用户通过 `mayenano-autotheme-latest` 获取最新版，
 这样以后发新版不需要回去改历史 release。
 
-`mayenano-autotheme-latest` 的正文要写明当前版本号并链接到版本 release，例如
-说明该入口始终指向最新版，全部历史版本见 `https://github.com/FanchangWang/scripts/releases`；
-正文里不要写死版本号，避免下次发版还要回来改。
+`mayenano-autotheme-latest` 的正文由 `scripts/release.ps1` 生成：可以包含当前版本号并链接到对应版本 release，因为每次发版都会重写；脚本自动维护，不存在“忘记回来改”的问题。
 
 ## 8. 下次发版时更新 latest（不要重复创建）
 
@@ -129,7 +170,7 @@ gh release upload mayenano-autotheme-latest 'C:\...\mn.cc.arae.autotheme.zip' --
 
 ## 9. 旧 release 的处理（重要）
 
-**GitHub 不支持把 `/releases/tag/<旧tag>` 做成 HTTP 跳转到新 release。** 旧链接已经被分发到外部，不要删除旧 tag / 旧 release，否则那个 URL 会变成 404。
+**GitHub 不支持把 `/releases/tag/<旧tag>` 做成 HTTP 跳转到新 release。** 旧链接已经被分发到外部，不要删除旧 tag / 旧 release，否则那个 URL 会变成 404。自动化 workflow 会以幂等方式给旧 release 加过期提示，不需要再手工编辑。
 
 正确做法：只改旧 release 正文，置顶醒目提示 + 固定入口链接，历史说明保留在下方；资产按用户要求保留或删除。
 

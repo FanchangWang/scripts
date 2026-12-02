@@ -1,0 +1,54 @@
+name: Maye Nano Auto Theme release
+
+on:
+  push:
+    tags:
+      - 'mayenano-autotheme-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号，例如 2.5.0（对应 tag mayenano-autotheme-v2.5.0）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mayenano-autotheme-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Need full history and tags so the release script can read the version tag.
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            $version = '${{ inputs.version }}'
+          }
+          else {
+            $version = '${{ github.ref_name }}' -replace '^mayenano-autotheme-v', ''
+          }
+
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Invalid version: '$version'"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./cpp/MayeNano-AutoTheme/scripts/release.ps1 -Version '${{ steps.version.outputs.version }}'

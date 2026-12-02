@@ -35,9 +35,13 @@ MayeNano-AutoTheme/
 │   └── SDK_MN.hpp
 ├── config/
 │   └── autotheme.ini
+├── release-notes/
+│   ├── README.md
+│   └── vX.Y.Z.md            每个版本的更新说明（发版自动读取）
 ├── scripts/
 │   ├── build.bat
-│   └── install.ps1
+│   ├── install.ps1
+│   └── release.ps1          本地/CI 共用的发版脚本
 ├── docs/
 │   ├── reverse-engineering.md
 │   ├── install.md
@@ -59,11 +63,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 
 ## 发版
 
-版本号只在 `src/p_AutoTheme.cpp` 的 `PLUGIN_VERSION` 一处配置；发新版需要同步文档、重新编译 DLL、打
-`mayenano-autotheme-vX.Y.Z` 与 `mayenano-autotheme-latest` 两个 tag、上传 zip，并把旧 release 正文改成过期提示
-（GitHub 不支持旧 tag 链接 HTTP 跳转，旧 release 不能删）。
+版本号只在 `src/p_AutoTheme.cpp` 的 `PLUGIN_VERSION` 一处配置；每个版本在 `release-notes/vX.Y.Z.md` 写更新说明。推送 `mayenano-autotheme-v*` tag 后，`.github/workflows/mayenano-autotheme-release.yml` 会自动打包、创建 release、移动 `latest` 入口并给旧版本加过期提示。
 
-完整命令与检查清单见 [docs/release.md](docs/release.md)。
+发新版需要同步文档、重新编译 DLL、提交 release notes、打 tag；手动兜底命令见 [docs/release.md](docs/release.md)。
 
 ## 兼容性
 
