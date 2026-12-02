@@ -27,20 +27,23 @@ pwsh.exe -NoProfile -File $toolchain doctor
 pwsh.exe -NoProfile -File $toolchain rea-check
 ```
 
-`refresh` 分三个阶段执行，输出类似：
+`refresh` 是两阶段的：先把预检、全部版本探测和所有待写内容在内存里算完并自检，**全部通过才落盘**，输出类似：
 
 ```text
-== Preflight ==
-Preflight: OK (85 tool paths)
-== Generate inventory and skill ==
+== Preflight and probe (no files written yet) ==
+Preflight: OK (all tool paths and source files present)
+== Write inventory and skill ==
 Refreshed: ...\inventory.json / inventory.md / query.ps1 / SKILL.md
+Refreshed: C:\Users\guyue\.local\bin\rea-mcp.cmd
+Refreshed: C:\Users\guyue\.local\share\rea\ida-mcp.json
 Tools: 85 installed, 0 missing, 85 total
-Published: C:\Users\guyue\.local\bin\rea-mcp.cmd
 ```
 
-- 预检发现问题时，`refresh` 会中止并列出 `[类型] ID -> 路径`，**此时什么都没写**。改好后重跑即可，不需要刷新两次。
-- 只有当你明确想带着缺失工具继续生成时，才加 `-Force`（不推荐，生成的清单会把这些工具标为 missing）。
+- 预检发现问题（路径/源文件缺失）时，`refresh` 中止并列出 `[类型] ID -> 路径`，**此时什么都没写**。改好后重跑即可，不需要刷新两次。
+- 版本探测超时或进程启动失败、生成内容自检不过（占位符残留、JSON 非法、注册内容与清单不一致）都会中止，同样**零写入**，避免用半截结果覆盖旧产物。单个探测的上限是 10 秒，超时会杀掉整个进程树。
+- `-Force` 只忽略预检类问题（例如某个工具路径暂时不存在），**不会**放过探测/生成类错误（不推荐；生成的清单会把这些工具标为 missing）。
 - 加 `-OutputDirectory <路径>` 可以把生成物写到别处，默认是 `C:\Users\guyue\.agents\skills\local-toolchain`。
+- `list` / `find` / `config` / `md` 在清单缺失时会自动 refresh；自动 refresh 遇到任何问题都只报错不写文件。
 
 ## 其他常用命令
 
@@ -63,6 +66,8 @@ pwsh.exe -NoProfile -File $skillQuery doctor
 ```
 
 生成的文件：`inventory.json`（机器可读清单）、`inventory.md`（人读镜像）、`query.ps1`（AI 查询助手）、`SKILL.md`（agent 入口）。**不要在生成目录里手改这些文件**，改源文件后重新 `refresh`。
+
+每条工具记录的 `version` 来自三类来源，对应 `version_probe` 字段：`ok`（探测成功）、`static`（规格里用 `static_version` 固定，例如 apktool 的 `.bat` 会 `pause`）、`none`（没有探测参数或不是可执行文件）。`timeout` / `start-failed` 属于异常，会让 `refresh` 直接中止而不写盘。
 
 ## REA 包装器（rea-mcp.cmd）
 

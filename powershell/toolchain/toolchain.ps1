@@ -27,18 +27,28 @@ $RunHint = 'pwsh.exe -NoProfile -File "' + $PSCommandPath + '"'
 # 单个工具版本探测的上限（秒）。超过即杀掉进程树，用已读到的输出继续，避免 refresh 永久卡住。
 $VersionProbeTimeoutSeconds = 10
 
-function Write-Utf8NoBom {
-  param([string]$Path, [string]$Text)
+function Write-BytesAtomic {
+  param([string]$Path, [byte[]]$Bytes)
   $dir = Split-Path -Parent $Path
   if ($dir -and -not (Test-Path -LiteralPath $dir)) {
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
   }
-  [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
+  # 先写临时文件再替换，避免中途失败留下半截文件。
+  $tmp = '{0}.tmp-{1}' -f $Path, $PID
+  [System.IO.File]::WriteAllBytes($tmp, $Bytes)
+  Move-Item -LiteralPath $tmp -Destination $Path -Force
 }
 
-function Get-VersionText {
+function Write-Utf8NoBom {
+  param([string]$Path, [string]$Text)
+  Write-BytesAtomic -Path $Path -Bytes ([System.Text.UTF8Encoding]::new($false)).GetBytes($Text)
+}
+
+function Get-VersionProbe {
   param([string]$Exe, [string[]]$Argv, [int]$TimeoutSeconds = 0)
-  if (-not $Exe -or -not $Argv -or $Argv.Count -eq 0) { return $null }
+  if (-not $Exe -or -not $Argv -or $Argv.Count -eq 0) {
+    return [pscustomobject]@{ status = 'skipped'; text = $null; detail = 'no probe arguments' }
+  }
   $timeout = if ($TimeoutSeconds -gt 0) { $TimeoutSeconds } else { $VersionProbeTimeoutSeconds }
 
   # 用 Process 而不是 `&`：像 apktool.bat 这类批处理在非交互模式下会 `pause`，
@@ -62,9 +72,11 @@ function Get-VersionText {
     $psi.RedirectStandardError = $true
     $proc = [System.Diagnostics.Process]::Start($psi)
   } catch {
-    return $null
+    return [pscustomobject]@{ status = 'start-failed'; text = $null; detail = $_.Exception.Message }
   }
-  if (-not $proc) { return $null }
+  if (-not $proc) {
+    return [pscustomobject]@{ status = 'start-failed'; text = $null; detail = 'Process.Start returned null' }
+  }
 
   $outTask = $proc.StandardOutput.ReadToEndAsync()
   $errTask = $proc.StandardError.ReadToEndAsync()
@@ -81,18 +93,35 @@ function Get-VersionText {
   foreach ($block in @($stdout, $stderr)) {
     if ($block) { $lines += ($block -split "`r?`n") }
   }
-  $line = $lines | Where-Object { $_ -match '\S' } | Select-Object -First 1
-  if (-not $line) { return $null }
-  return (($line -replace '\s+', ' ').Trim())
+  # 有些工具先打印一行标题（如 scoop 的 "Current Scoop version:"），版本在下一行。
+  # 取第一个带数字的非空行，避免把标题当成版本；全无数字时退回第一行非空输出。
+  $nonEmpty = @($lines | Where-Object { $_ -match '\S' })
+  $line = $nonEmpty | Where-Object { $_ -match '\d' } | Select-Object -First 1
+  if (-not $line) { $line = $nonEmpty | Select-Object -First 1 }
+  $text = if ($line) { ($line -replace '\s+', ' ').Trim() } else { $null }
+  $status = if ($timedOut) { 'timeout' } elseif (-not $text) { 'no-output' } else { 'ok' }
+  $detail = if ($timedOut) {
+    if ($text) { "killed after ${timeout}s; partial output: $text" } else { "killed after ${timeout}s; no output" }
+  } elseif (-not $text) {
+    'exit %s with no output' -f $(try { [string]$proc.ExitCode } catch { '?' })
+  } else { '' }
+  return [pscustomobject]@{ status = $status; text = $text; detail = $detail }
 }
 
 function Resolve-Exe {
   param([string]$Explicit, [string]$CommandName)
   if ($Explicit -and (Test-Path -LiteralPath $Explicit)) { return $Explicit }
-  if ($CommandName) {
-    $c = Get-Command -Name $CommandName -ErrorAction SilentlyContinue
-    if ($c) { return $c.Source }
+  if (-not $CommandName) { return $null }
+  $candidates = @(Get-Command -Name $CommandName -All -ErrorAction SilentlyContinue)
+  # Process.Start 不能直接执行 .ps1 脚本 shim；同目录通常还有 .cmd/.exe，优先取可执行的那个。
+  foreach ($ext in @('.exe', '.cmd', '.bat')) {
+    $hit = $candidates |
+      Where-Object { $_.Source -and [System.IO.Path]::GetExtension($_.Source).ToLowerInvariant() -eq $ext } |
+      Select-Object -First 1
+    if ($hit) { return $hit.Source }
   }
+  $first = $candidates | Where-Object Source | Select-Object -First 1
+  if ($first) { return $first.Source }
   return $null
 }
 
@@ -111,13 +140,17 @@ function Get-GbkText {
 
 function Write-GbkText {
   param([string]$Path, [string]$Text)
-  [System.IO.File]::WriteAllBytes($Path, (Get-GbkEncoding).GetBytes($Text))
+  Write-BytesAtomic -Path $Path -Bytes (Get-GbkEncoding).GetBytes($Text)
 }
 
 function Invoke-Preflight {
   $problems = [System.Collections.Generic.List[object]]::new()
   $specs = @(Get-Specs)
   foreach ($s in $specs) {
+    if ($s.source -eq 'generated' -or $s.kind -eq 'config') {
+      # 生成物（如 ida-mcp.json）由 refresh 自己写出，首次运行时本来就不存在，不能作为 preflight 失败。
+      continue
+    }
     if ($s.exe) {
       # Explicit paths are authoritative: a stale path must be reported even when a same-named command is on PATH.
       if (-not (Test-Path -LiteralPath $s.exe)) {
@@ -148,13 +181,21 @@ function Invoke-Preflight {
   return $problems.ToArray()
 }
 
-function Publish-ReaWrapper {
+function New-GeneratedFile {
+  param(
+    [string]$Label,
+    [string]$Path,
+    [string]$Text,
+    [ValidateSet('utf8', 'gbk')][string]$Encoding = 'utf8',
+    [switch]$Backup
+  )
+  return [pscustomobject]@{ label = $Label; path = $Path; text = $Text; encoding = $Encoding; backup = [bool]$Backup }
+}
+
+function Get-ReaWrapperPlan {
   param([array]$Tools)
   $cfg = Get-Content -LiteralPath $ReaCheckPath -Raw -Encoding UTF8 | ConvertFrom-Json
-  if (-not $cfg.generate) {
-    Write-Host 'REA wrapper: generation disabled in rea-env.json; skipped.'
-    return
-  }
+  if (-not $cfg.generate) { Write-Host 'REA wrapper: generation disabled in rea-env.json; skipped.'; return $null }
   $templatePath = Join-Path $ScriptRoot $cfg.template
   if (-not (Test-Path -LiteralPath $templatePath)) {
     throw "Missing REA wrapper template: $templatePath"
@@ -179,23 +220,15 @@ function Publish-ReaWrapper {
   }
   # Enforce CRLF here instead of relying on the template's checkout line endings.
   $text = [regex]::Replace($text, '(?<!\r)\n', "`r`n")
-  $wrapper = $cfg.wrapper_path
-  if ($cfg.backup_existing -and (Test-Path -LiteralPath $wrapper)) {
-    Copy-Item -LiteralPath $wrapper -Destination "$wrapper.bak" -Force
-  }
-  Write-GbkText -Path $wrapper -Text $text
-  Write-Host "Published: $wrapper"
+  return New-GeneratedFile -Label 'REA wrapper' -Path $cfg.wrapper_path -Text $text -Encoding gbk -Backup:$cfg.backup_existing
 }
 
-function Publish-IdaRegistration {
+function Get-IdaRegistrationPlan {
   param([array]$Tools)
   $cfg = if (Test-Path -LiteralPath $ReaCheckPath) {
     Get-Content -LiteralPath $ReaCheckPath -Raw -Encoding UTF8 | ConvertFrom-Json
   } else { $null }
-  if ($cfg -and $cfg.generate -eq $false) {
-    Write-Host 'IDA MCP registration: generation disabled in rea-env.json; skipped.'
-    return
-  }
+  if ($cfg -and $cfg.generate -eq $false) { Write-Host 'IDA MCP registration: generation disabled in rea-env.json; skipped.'; return $null }
   if (-not (Test-Path -LiteralPath $IdaRegistrationTemplatePath)) {
     throw "Missing IDA MCP registration template: $IdaRegistrationTemplatePath"
   }
@@ -228,12 +261,7 @@ function Publish-IdaRegistration {
   if ((Test-PathExactlyEqual $parsed.env.IDADIR (Split-Path -Path $ida.path -Parent)) -eq $false) {
     throw "Generated IDA MCP registration IDADIR '$($parsed.env.IDADIR)' does not match $(Split-Path -Path $ida.path -Parent)."
   }
-  $target = $registration.path
-  if (Test-Path -LiteralPath $target) {
-    Copy-Item -LiteralPath $target -Destination "$target.bak" -Force
-  }
-  Write-Utf8NoBom -Path $target -Text $text
-  Write-Host "Published: $target"
+  return New-GeneratedFile -Label 'IDA MCP registration' -Path $registration.path -Text $text -Backup
 }
 
 function Test-IdaRegistration {
@@ -316,31 +344,51 @@ function Test-IdaRegistration {
 }
 
 function New-ToolRecord {
-  param([hashtable]$Spec)
+  param(
+    [hashtable]$Spec,
+    [System.Collections.Generic.List[object]]$ProbeProblems
+  )
 
-  $exe = Resolve-Exe -Explicit $Spec.exe -CommandName $Spec.command
+  # kind=config 的条目是「输出目标」而不是可执行文件：路径按配置保留，即使文件尚不存在，
+  # 否则 refresh 生成注册文件时会拿到空路径。
+  $exe = if ($Spec.kind -eq 'config' -and $Spec.exe) { $Spec.exe } else { Resolve-Exe -Explicit $Spec.exe -CommandName $Spec.command }
   $version = $Spec.static_version
+  $probeStatus = if ($version) { 'static' } elseif (-not $exe -or -not $Spec.args) { 'none' } else { 'pending' }
   if (-not $version -and $exe -and $Spec.args) {
-    $version = Get-VersionText -Exe $exe -Argv $Spec.args
+    $probe = Get-VersionProbe -Exe $exe -Argv $Spec.args
+    $version = $probe.text
+    $probeStatus = $probe.status
+    # timeout / start-failed 属于异常，不能带着半截版本继续生成；交给上层中止 refresh。
+    # 空 List 在 PowerShell 里是 falsy，必须显式判 $null。
+    if ($null -ne $ProbeProblems -and $probe.status -in @('timeout', 'start-failed')) {
+      $ProbeProblems.Add([pscustomobject]@{
+        kind = 'probe'
+        id   = $Spec.id
+        target = $Spec.args -join ' '
+        detail = "$($probe.status): $($probe.detail)"
+      })
+    }
   }
 
   $verifyParts = @()
   if ($Spec.command) { $verifyParts += $Spec.command } elseif ($exe) { $verifyParts += $exe }
   if ($Spec.args) { $verifyParts += $Spec.args }
   $verify = if ($verifyParts.Count) { $verifyParts -join ' ' } else { $null }
+  $present = [bool]($exe -and (Test-Path -LiteralPath $exe))
 
   [pscustomobject][ordered]@{
     id           = $Spec.id
     name         = $Spec.name
     category     = $Spec.category
     kind         = if ($Spec.kind) { $Spec.kind } else { 'executable' }
-    status       = if ($exe) { 'installed' } else { 'missing' }
+    status       = if ($present) { 'installed' } else { 'missing' }
     version      = $version
+    version_probe = $probeStatus
     command      = $Spec.command
     path         = $exe
     verify       = $verify
     source       = if ($Spec.source) { $Spec.source } else { 'unknown' }
-    last_verified = if ($exe) { $Today } else { $null }
+    last_verified = if ($present) { $Today } else { $null }
     notes        = if ($Spec.notes) { $Spec.notes } else { $null }
     tags         = if ($Spec.tags) { $Spec.tags } else { @() }
   }
@@ -410,8 +458,8 @@ function Get-Specs {
     @{ id='android-system-images'; name='Android system images'; category='sdk'; exe='C:\Users\guyue\AppData\Local\Android\Sdk\system-images'; args=$null; source='Android SDK'; static_version='android-19, 31, 34, 35, 36.1'; kind='install-dir'; notes='AVD system images; use avdmanager and emulator.exe.'; tags=@('android','emulator','avd') },
     @{ id='android-sdk-cmake'; name='Android SDK CMake'; category='build'; exe='C:\Users\guyue\AppData\Local\Android\Sdk\cmake\4.1.2\bin\cmake.exe'; args=@('--version'); source='Android SDK'; notes='SDK-bundled CMake 4.1.2 for NDK builds.'; tags=@('android','cmake','ndk') },
     @{ id='fastboot'; name='fastboot'; category='binary-analysis'; exe='C:\Users\guyue\AppData\Local\Android\Sdk\platform-tools\fastboot.exe'; args=@('--version'); source='Android SDK'; notes='platform-tools fastboot for bootloader/firmware operations.'; tags=@('android','fastboot') },
-    @{ id='apktool-3'; name='Apktool 3.0.3 (active)'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\android-apk\apktool\3.0.3\apktool.bat'; args=@('--version'); source='official JAR'; notes='Active REA setting REA_APKTOOL_COMMAND.'; tags=@('rea','android','apk') },
-    @{ id='apktool-2'; name='Apktool 2.9.3 (retained)'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\android-apk\apktool\2.9.3\apktool.bat'; args=@('--version'); source='official JAR'; notes='Old version retained for compatibility; not the active REA command.'; tags=@('android','apk') },
+    @{ id='apktool-3'; name='Apktool 3.0.3 (active)'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\android-apk\apktool\3.0.3\apktool.bat'; args=@('--version'); source='official JAR'; static_version='3.0.3'; notes='Active REA setting REA_APKTOOL_COMMAND. Pinned static_version: the .bat ends with `pause`, so probing it hangs even though it prints 3.0.3.'; tags=@('rea','android','apk') },
+    @{ id='apktool-2'; name='Apktool 2.9.3 (retained)'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\android-apk\apktool\2.9.3\apktool.bat'; args=@('--version'); source='official JAR'; static_version='2.9.3'; notes='Old version retained for compatibility; not the active REA command. Pinned static_version for the same `pause` reason.'; tags=@('android','apk') },
     @{ id='jadx-headless-mcp'; name='JADX Headless MCP'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\android-apk\jadx-headless-mcp\jadx-headless-mcp-0.8.0-all.jar'; args=$null; source='official JAR'; static_version='0.8.0'; kind='jar'; notes='0.8.0, audited release pinned by REA 7.0.0 (SHA-256 4b9a01c23845c123c217840182d2b5f2c26a7ca20dec3d08810b310fc80a2372). 0.7.1 retained for rollback. REA setting REA_JADX_MCP_JAR. Java 25 is compatible.'; tags=@('rea','android','jar') },
     @{ id='ilspycmd'; name='ilspycmd'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\dotnet-decompilers\ilspycmd\11.2.0.10050\.store\ilspycmd\11.2.0.10050\ilspycmd.win-x64\11.2.0.10050\tools\any\win-x64\ilspycmd.exe'; args=@('--version'); source='dotnet tool'; notes='11.2.0.10050. REA setting REA_ILSPY_CMD_PATH.'; tags=@('rea','dotnet','decompiler') },
     @{ id='kuna'; name='Kuna'; category='binary-analysis'; exe='C:\Users\guyue\code-tools\binary-analysis\kuna\1.1003\kuna-v1.1003-windows-x86_64\kuna.exe'; args=@('--version'); source='official ZIP (GitHub accelerated)'; notes='1.1003. REA setting REA_KUNA_COMMAND. REA 7.0.0 verifies 1.1000 and reports unsupported_host on Windows; both warnings are expected.'; tags=@('rea','kuna','java') },
@@ -500,7 +548,13 @@ function ConvertTo-Markdown {
   return $sb.ToString()
 }
 
-function Refresh-Inventory {
+function Build-InventoryBundle {
+  # 第一阶段：只做检测和内容拼装，不写任何文件。任何异常都向上抛，由调用方决定不写盘。
+  # preflight 类问题（路径/模板缺失）在 refresh -Force 下可忽略；fatal 类（探测超时、启动失败）永远阻断。
+  $preflight = [System.Collections.Generic.List[object]]::new()
+  $fatal = [System.Collections.Generic.List[object]]::new()
+  foreach ($p in @(Invoke-Preflight)) { $preflight.Add($p) }
+
   if (-not (Test-Path -LiteralPath $OverridesPath)) {
     throw "Missing overrides file: $OverridesPath"
   }
@@ -508,7 +562,9 @@ function Refresh-Inventory {
   $channels = if (Test-Path -LiteralPath $ChannelsPath) {
     Get-Content -LiteralPath $ChannelsPath -Raw -Encoding UTF8 | ConvertFrom-Json
   } else { $null }
-  $tools = @(Get-Specs | ForEach-Object { New-ToolRecord $_ })
+  $probeProblems = [System.Collections.Generic.List[object]]::new()
+  $tools = @(Get-Specs | ForEach-Object { New-ToolRecord $_ -ProbeProblems $probeProblems })
+  foreach ($p in $probeProblems) { $fatal.Add($p) }
   if ($channels) {
     foreach ($t in $tools) {
       $entry = $channels.tools.PSObject.Properties[$t.id]
@@ -569,10 +625,11 @@ function Refresh-Inventory {
     throw "Missing query template: $QueryTemplatePath"
   }
 
-  $json = ($inventory | ConvertTo-Json -Depth 14) + "`n"
-  Write-Utf8NoBom -Path $ManifestPath -Text $json
-  Write-Utf8NoBom -Path $MarkdownPath -Text (ConvertTo-Markdown $inventory)
-  Write-Utf8NoBom -Path $QueryPath -Text (Get-Content -LiteralPath $QueryTemplatePath -Raw -Encoding UTF8)
+  # 第二阶段：所有待写内容先在内存里拼好并自检，任何一处不合格都在写盘前抛错。
+  $files = [System.Collections.Generic.List[object]]::new()
+  $files.Add((New-GeneratedFile -Label 'inventory' -Path $ManifestPath -Text (($inventory | ConvertTo-Json -Depth 14) + "`n")))
+  $files.Add((New-GeneratedFile -Label 'inventory markdown' -Path $MarkdownPath -Text (ConvertTo-Markdown $inventory)))
+  $files.Add((New-GeneratedFile -Label 'query' -Path $QueryPath -Text (Get-Content -LiteralPath $QueryTemplatePath -Raw -Encoding UTF8)))
 
   $skillText = (Get-Content -LiteralPath $TemplatePath -Raw -Encoding UTF8).
     Replace('{{MANIFEST_PATH}}', $ManifestPath).
@@ -580,19 +637,83 @@ function Refresh-Inventory {
     Replace('{{QUERY_PATH}}', $QueryPath).
     Replace('{{SOURCE_DIR}}', $ScriptRoot).
     Replace('{{RUN_HINT}}', $RunHint)
-  Write-Utf8NoBom -Path $SkillPath -Text $skillText
+  $leftover = @([regex]::Matches($skillText, '\{\{[A-Za-z_]+\}\}') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+  if ($leftover.Count -gt 0) {
+    throw "Unresolved skill template placeholders: $($leftover -join ', ')"
+  }
+  $files.Add((New-GeneratedFile -Label 'SKILL.md' -Path $SkillPath -Text $skillText))
 
-  Write-Host "Refreshed: $ManifestPath"
-  Write-Host "Refreshed: $MarkdownPath"
-  Write-Host "Refreshed: $QueryPath"
-  Write-Host "Refreshed: $SkillPath"
-  Write-Host ("Tools: {0} installed, {1} missing, {2} total" -f $inventory.summary.installed, $inventory.summary.missing, $inventory.summary.total)
-  Publish-ReaWrapper -Tools $tools
-  Publish-IdaRegistration -Tools $tools
+  $wrapperPlan = Get-ReaWrapperPlan -Tools $tools
+  if ($wrapperPlan) { $files.Add($wrapperPlan) }
+  $registrationPlan = Get-IdaRegistrationPlan -Tools $tools
+  if ($registrationPlan) { $files.Add($registrationPlan) }
+
+  return [pscustomobject]@{
+    preflight = $preflight.ToArray()
+    fatal     = $fatal.ToArray()
+    files     = $files.ToArray()
+    inventory = $inventory
+  }
+}
+
+function Write-InventoryBundle {
+  param([pscustomobject]$Bundle)
+  # 所有内容都已通过校验，这里再统一落盘：先全部写临时文件，最后一次性改名，
+  # 避免中途某个文件写失败时新旧产物混在一起。
+  $staged = [System.Collections.Generic.List[object]]::new()
+  try {
+    foreach ($file in $Bundle.files) {
+      if ($file.backup -and (Test-Path -LiteralPath $file.path)) {
+        Copy-Item -LiteralPath $file.path -Destination "$($file.path).bak" -Force
+      }
+      $bytes = if ($file.encoding -eq 'gbk') {
+        (Get-GbkEncoding).GetBytes($file.text)
+      } else {
+        ([System.Text.UTF8Encoding]::new($false)).GetBytes($file.text)
+      }
+      $tmp = '{0}.tmp-{1}' -f $file.path, $PID
+      [System.IO.File]::WriteAllBytes($tmp, $bytes)
+      $staged.Add([pscustomobject]@{ tmp = $tmp; path = $file.path })
+    }
+    foreach ($s in $staged) {
+      Move-Item -LiteralPath $s.tmp -Destination $s.path -Force
+      Write-Host "Refreshed: $($s.path)"
+    }
+  } catch {
+    foreach ($s in $staged) { Remove-Item -LiteralPath $s.tmp -Force -ErrorAction SilentlyContinue }
+    throw "Writing generated files failed; staged temp files were removed. $($_.Exception.Message)"
+  }
+  Write-Host ("Tools: {0} installed, {1} missing, {2} total" -f $Bundle.inventory.summary.installed, $Bundle.inventory.summary.missing, $Bundle.inventory.summary.total)
+}
+
+function Refresh-Inventory {
+  # 自动刷新（list/find/config/md 缺清单时触发）：任何问题都不覆盖既有输出。
+  try {
+    $bundle = Build-InventoryBundle
+  } catch {
+    Write-Host "Refresh aborted; nothing was written. $($_.Exception.Message)"
+    return $false
+  }
+  if ($bundle.preflight.Count -gt 0 -or $bundle.fatal.Count -gt 0) {
+    Write-Host ("Refresh aborted; nothing was written. " + (Format-ProblemList @($bundle.preflight) @($bundle.fatal)))
+    return $false
+  }
+  Write-InventoryBundle -Bundle $bundle
+  return $true
+}
+
+function Format-ProblemList {
+  param([array]$Preflight, [array]$Fatal)
+  $parts = @()
+  foreach ($p in $Preflight) { $parts += ("preflight {0}: {1}" -f $p.id, $p.target) }
+  foreach ($p in $Fatal) { $parts += ("{0} {1}: {2}" -f $p.kind, $p.id, $p.detail) }
+  return ($parts -join '; ')
 }
 
 function Get-Inventory {
-  if (-not (Test-Path -LiteralPath $ManifestPath)) { Refresh-Inventory }
+  if (-not (Test-Path -LiteralPath $ManifestPath)) {
+    if (-not (Refresh-Inventory)) { exit 2 }
+  }
   return (Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json)
 }
 
@@ -777,7 +898,7 @@ switch ($Command) {
   'preflight' {
     $problems = @(Invoke-Preflight)
     if ($problems.Count -eq 0) {
-      Write-Host ("Preflight: OK ({0} tool paths, all source files present)" -f @(Get-Specs).Count)
+      Write-Host ("Preflight: OK ({0} tool specs, all required paths present)" -f @(Get-Specs).Count)
       exit 0
     }
     Write-Host ("Preflight FAILED: {0} problem(s); nothing was written." -f $problems.Count)
@@ -785,22 +906,37 @@ switch ($Command) {
     exit 2
   }
   'refresh' {
-    Write-Host '== Preflight =='
-    $problems = @(Invoke-Preflight)
-    if ($problems.Count -gt 0 -and -not $Force) {
-      Write-Host ("Preflight FAILED: {0} problem(s); nothing was written." -f $problems.Count)
-      foreach ($p in $problems) { Write-Host ("  [{0}] {1} -> {2}" -f $p.kind, $p.id, $p.target) }
-      Write-Host 'Fix the paths above, then run refresh again. Use -Force to ignore preflight and regenerate anyway.'
+    # 两阶段：先把 preflight + 全部探测 + 全部内容拼装做完，全部通过后才落盘。
+    Write-Host '== Preflight and probe (no files written yet) =='
+    try {
+      $bundle = Build-InventoryBundle
+    } catch {
+      Write-Host "Refresh ABORTED; nothing was written. $($_.Exception.Message)"
       exit 2
     }
-    if ($problems.Count -gt 0) {
-      Write-Host ("Preflight: {0} problem(s) ignored (-Force)." -f $problems.Count)
-      foreach ($p in $problems) { Write-Host ("  [{0}] {1} -> {2}" -f $p.kind, $p.id, $p.target) }
-    } else {
-      Write-Host ("Preflight: OK ({0} tool paths)" -f @(Get-Specs).Count)
+    $preflight = @($bundle.preflight)
+    $fatal = @($bundle.fatal)
+    if ($preflight.Count -gt 0 -and -not $Force) {
+      Write-Host ("Preflight FAILED: {0} problem(s); nothing was written." -f $preflight.Count)
+      foreach ($p in $preflight) { Write-Host ("  [{0}] {1} -> {2}" -f $p.kind, $p.id, $p.target) }
+      Write-Host 'Fix the paths above, then run refresh again. Use -Force to ignore preflight problems only.'
+      exit 2
     }
-    Write-Host '== Generate inventory and skill =='
-    Refresh-Inventory
+    if ($preflight.Count -gt 0) {
+      Write-Host ("Preflight: {0} problem(s) ignored (-Force)." -f $preflight.Count)
+      foreach ($p in $preflight) { Write-Host ("  [{0}] {1} -> {2}" -f $p.kind, $p.id, $p.target) }
+    } else {
+      Write-Host 'Preflight: OK (all tool paths and source files present)'
+    }
+    if ($fatal.Count -gt 0) {
+      Write-Host ("Refresh ABORTED: {0} probe/generate problem(s); nothing was written." -f $fatal.Count)
+      foreach ($p in $fatal) { Write-Host ("  [{0}] {1} -> {2}" -f $p.kind, $p.id, $p.detail) }
+      Write-Host 'A version probe timed out or failed to start, or generated content failed its self-check. -Force does not override this.'
+      exit 2
+    }
+    Write-Host '== Write inventory and skill =='
+    Write-InventoryBundle -Bundle $bundle
+    exit 0
   }
   'list' {
     $inv = Get-Inventory
@@ -851,7 +987,9 @@ switch ($Command) {
     $inv | ConvertTo-Json -Depth 14
   }
   'md' {
-    if (-not (Test-Path -LiteralPath $MarkdownPath)) { Refresh-Inventory | Out-Null }
+    if (-not (Test-Path -LiteralPath $MarkdownPath)) {
+      if (-not (Refresh-Inventory)) { exit 2 }
+    }
     Get-Content -LiteralPath $MarkdownPath -Raw -Encoding UTF8
   }
   'rea-check' {
@@ -866,13 +1004,13 @@ Usage:
   $RunHint doctor           Check core tools
   $RunHint preflight        Check every tool path and source file without writing anything
   $RunHint rea-check        Read-only validation of rea-mcp.cmd against the inventory
-  $RunHint refresh          Preflight, then regenerate inventory/skill and publish rea-mcp.cmd
+  $RunHint refresh          Preflight + probe + render everything in memory, then write only if every check passed
   $RunHint raw              Output full JSON manifest
   $RunHint md               Output Markdown mirror
   $RunHint help             Show this help
 
 Add -Json to list/find/config/rea-check for JSON output.
-Add -Force to refresh to bypass a failed preflight (not recommended; the generated inventory will mark missing tools as missing).
+refresh is two-phase: nothing is written unless preflight, every version probe and every generated file's self-check all pass; probe timeouts or start failures abort without touching existing files. -Force only bypasses preflight problems (missing paths/source files), never probe or generate failures.
 Add -OutputDirectory <path> to write generated files elsewhere; default is C:\Users\guyue\.agents\skills\local-toolchain.
 Add -WrapperPath <path> to rea-check a copy instead of the live rea-mcp.cmd.
 "@ | Write-Host
