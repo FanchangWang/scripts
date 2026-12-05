@@ -76,8 +76,8 @@ pwsh -NoProfile -File scripts\release.ps1 -Version X.Y.Z -DryRun
 1. 退出 Maye Nano，把 `dist\mn.cc.arae.autotheme.dll` 复制到
    `C:\Users\guyue\AppData\Local\Programs\MayeNano\plugin\mn.cc.arae.autotheme\`
 2. 启动 Maye Nano，打开插件设置窗口，确认右下角版本号是新版、深色主题正常
-3. 确认启动时**不会**误弹设置窗口（`first-run.done` 已存在时应静默）
-4. 确认两个「预览主题」按钮互斥，取消 / 关闭窗口后恢复自动切换
+3. 确认启动时**不会**误弹设置窗口（`first-run.done` 已存在时应静默）；7.2+ 首次安装时应在主窗口显示后再弹
+4. 确认两个「预览主题」按钮互斥，取消 / 关闭窗口后恢复自动切换；7.2+ 主窗口可见且未最小化时预览不应打开软件设置窗口
 5. 确认下拉展开时不被设置窗口遮挡
 
 ## 4. 提交与推送

@@ -20,24 +20,24 @@
 // Plugin version — single source of truth, configured here in code.
 // Update this one macro to bump the version shown in the settings window
 // and reported to the host SDK (as PLUGIN_VERSION ".0").
-#define PLUGIN_VERSION "2.5.0"
+#define PLUGIN_VERSION "2.6.0"
 
 // ---------------------------------------------------------------------------
 // constants
 // ---------------------------------------------------------------------------
 
 // Known-good versions: the RVA of the internal theme-apply routine is
-// hard-coded so no runtime analysis is needed for these builds.
+// hard-coded so no runtime analysis is needed for these old builds.
+// 7.1+ always uses the official LoadTheme API and never needs an RVA.
 struct VersionEntry { const char* version; uintptr_t rva; };
 static const VersionEntry KNOWN_VERSIONS[] = {
-    { "7.1.0.261127", 0x181BC0 },
     { "7.0.1.261107", 0x1819D0 },
     { "6.2.0.260501", 0x17D970 },
     { "6.1.0.260422", 0x17D920 },
     { "6.0.0.260417", 0x17B150 },
 };
 static const char* SUPPORTED_VERSION_TEXT =
-    "7.1.0.261127 / 7.0.1.261107 / 6.2.0.260501 / 6.1.0.260422 / 6.0.0.260417";
+    "7.1 及以上（官方 API）/ 7.0.1.261107 / 6.2.0.260501 / 6.1.0.260422 / 6.0.0.260417";
 
 #define MN_APPLY_THEME (WM_APP + 31)
 #define MN_SHOW_UI     (WM_APP + 32)
@@ -77,14 +77,15 @@ static std::wstring      g_firstRunFlag;
 static std::string       g_lightTheme;   // empty = Default ("theme": "")
 static std::string       g_darkTheme;
 static bool              g_enabled          = true;
-static bool              g_openWithSettings = true;
-static bool              g_debugLog         = false;
+static std::atomic<bool> g_openWithSettings{ true };
+static std::atomic<bool> g_debugLog{ false };
 
 static std::string       g_currentVersion;
 static uintptr_t         g_applyRva   = 0;
 static bool              g_functional = false;
 static bool              g_adapted    = false;
 static std::wstring      g_notice;
+static std::atomic<bool> g_pendingStartupPopup{ false };
 
 static HWND              g_dispatcher      = nullptr;
 static HWND              g_settingsWnd     = nullptr;
@@ -96,13 +97,17 @@ static HWND              g_btnPreviewLight = nullptr;
 static HWND              g_btnPreviewDark  = nullptr;
 static HWND              g_staticStatus    = nullptr;
 static HWND              g_staticNotice    = nullptr;
-static HWND              g_appSettingsHwnd = nullptr;
+static std::atomic<HWND> g_appSettingsHwnd{ nullptr };
+// Set on the UI thread from CBN_DROPDOWN / CBN_CLOSEUP. The monitor thread
+// reads it instead of SendMessage()-ing into the UI thread every 300 ms.
+static std::atomic<bool> g_dropdownOpen{ false };
 
 static bool              g_settingsOpen = false;
-static unsigned long     g_targetPid    = 0;
+static bool              g_firstRunNoticePending = false;
 
 static int               g_dpi  = 96;
 static HFONT             g_font = nullptr;
+static HINSTANCE         g_hInstance = nullptr;
 
 // Theme preview while our own settings window is open.
 // 0 = no preview, 1 = light theme preview, 2 = dark theme preview.
@@ -157,7 +162,10 @@ static void LogA(const char* fmt, ...) {
         "[%02d:%02d:%02d.%03d] %s\r\n",
         t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, buf);
 
-    HANDLE f = CreateFileW(g_logPath.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ,
+    // Share write access too: the monitor and UI threads both log, and
+    // FILE_APPEND_DATA keeps each line atomic on local files.
+    HANDLE f = CreateFileW(g_logPath.c_str(), FILE_APPEND_DATA,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
         nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f != INVALID_HANDLE_VALUE) {
         DWORD written = 0;
@@ -341,35 +349,57 @@ static bool IsWindowsLightMode() {
 // app Settings window detection
 // ---------------------------------------------------------------------------
 
-static bool g_foundSettings = false;
+// EnumWindows callbacks must not share state: FindAppWindow() is called from
+// the UI thread and the monitor thread at the same time. Each call carries its
+// own context through LPARAM instead of using file-scope globals.
+struct FindAppWindowCtx {
+    const wchar_t* cls;
+    DWORD pid;
+    HWND found;
+};
 
-static const wchar_t* g_enumClass = nullptr;
-static HWND           g_enumFound = nullptr;
-
-static BOOL CALLBACK EnumAppWindowProc(HWND hwnd, LPARAM) {
+static BOOL CALLBACK EnumAppWindowProc(HWND hwnd, LPARAM lp) {
+    auto* ctx = reinterpret_cast<FindAppWindowCtx*>(lp);
     DWORD owner = 0;
     GetWindowThreadProcessId(hwnd, &owner);
-    if (owner != g_targetPid) return TRUE;
+    if (owner != ctx->pid) return TRUE;
     wchar_t cls[128] = { 0 };
     GetClassNameW(hwnd, cls, 128);
-    if (_wcsicmp(cls, g_enumClass) == 0 && IsWindow(hwnd)) {
-        g_enumFound = hwnd;
+    if (_wcsicmp(cls, ctx->cls) == 0 && IsWindow(hwnd)) {
+        ctx->found = hwnd;
         return FALSE;
     }
     return TRUE;
 }
 
 static HWND FindAppWindow(const wchar_t* cls) {
-    g_enumClass = cls;
-    g_enumFound = nullptr;
-    EnumWindows(EnumAppWindowProc, 0);
-    return g_enumFound;
+    FindAppWindowCtx ctx{ cls, GetCurrentProcessId(), nullptr };
+    EnumWindows(EnumAppWindowProc, (LPARAM)&ctx);
+    return ctx.found;
 }
 
-static BOOL CALLBACK EnumSettingsProc(HWND hwnd, LPARAM) {
+// "Visible" includes minimized windows; use Viewable when the user actually
+// needs to see the window (theme preview).
+static bool IsAppMainWindowVisible() {
+    HWND w = FindAppWindow(L"_ArWin_MayeNanoLauncher");
+    return w && IsWindowVisible(w);
+}
+
+static bool IsAppMainWindowViewable() {
+    HWND w = FindAppWindow(L"_ArWin_MayeNanoLauncher");
+    return w && IsWindowVisible(w) && !IsIconic(w);
+}
+
+struct FindSettingsCtx {
+    DWORD pid;
+    HWND found;
+};
+
+static BOOL CALLBACK EnumSettingsProc(HWND hwnd, LPARAM lp) {
+    auto* ctx = reinterpret_cast<FindSettingsCtx*>(lp);
     DWORD owner = 0;
     GetWindowThreadProcessId(hwnd, &owner);
-    if (owner != g_targetPid) return TRUE;
+    if (owner != ctx->pid) return TRUE;
 
     wchar_t cls[128] = { 0 }, title[128] = { 0 };
     GetClassNameW(hwnd, cls, 128);
@@ -377,18 +407,17 @@ static BOOL CALLBACK EnumSettingsProc(HWND hwnd, LPARAM) {
     if (_wcsicmp(cls, L"ImGui Platform") == 0 &&
         wcscmp(title, L"Settings") == 0 &&
         IsWindowVisible(hwnd)) {
-        g_foundSettings = true;
-        g_appSettingsHwnd = hwnd;
+        ctx->found = hwnd;
         return FALSE;
     }
     return TRUE;
 }
 
 static bool IsAppSettingsVisible() {
-    g_foundSettings = false;
-    g_appSettingsHwnd = nullptr;
-    EnumWindows(EnumSettingsProc, 0);
-    return g_foundSettings;
+    FindSettingsCtx ctx{ GetCurrentProcessId(), nullptr };
+    EnumWindows(EnumSettingsProc, (LPARAM)&ctx);
+    g_appSettingsHwnd.store(ctx.found);
+    return ctx.found != nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -437,9 +466,35 @@ static uintptr_t DiscoverApplyRva() {
     return 0;
 }
 
+static bool VersionAtLeast(const std::string& v, int major, int minor) {
+    int vmaj = 0, vmin = 0;
+    if (sscanf_s(v.c_str(), "%d.%d", &vmaj, &vmin) < 2)
+        return false;
+    return (vmaj > major) || (vmaj == major && vmin >= minor);
+}
+
+static bool VersionAtLeast71(const std::string& v) {
+    return VersionAtLeast(v, 7, 1);
+}
+
+static bool VersionAtLeast72(const std::string& v) {
+    return VersionAtLeast(v, 7, 2);
+}
+
 static void InitThemeFunction() {
     g_currentVersion = (mn::_MN_API_FN && mn::_MN_CTX)
         ? mn::Api::GetVersion() : std::string();
+
+    // 7.1+ exposes the official LoadTheme API. It does not depend on the
+    // internal theme routine, so never try to discover an RVA for these
+    // builds: a failed discovery must not disable a working official path.
+    if (VersionAtLeast71(g_currentVersion)) {
+        g_applyRva = 0;
+        g_functional = true;
+        g_adapted = false;
+        LogA("version='%s' official API mode functional=1", g_currentVersion.c_str());
+        return;
+    }
 
     bool known = false;
     for (const auto& e : KNOWN_VERSIONS) {
@@ -461,6 +516,8 @@ static void InitThemeFunction() {
 }
 
 static std::wstring StatusText() {
+    if (VersionAtLeast71(g_currentVersion))
+        return L"使用官方 API（当前 " + ToWide(g_currentVersion) + L"），功能可用";
     if (g_functional && !g_adapted)
         return L"版本匹配（当前 " + ToWide(g_currentVersion) + L"），功能可用";
     if (g_functional && g_adapted)
@@ -527,13 +584,6 @@ static bool InvokeApply(PFN_ApplyTheme fn, const char* name) {
 // 7.1+ is the first build with the new SDK (Other plugin type, LoadTheme /
 // OpenWindow / LoadLang APIs, split init events). Detect it by version so one
 // DLL can still serve older hosts.
-static bool VersionAtLeast71(const std::string& v) {
-    int major = 0, minor = 0;
-    if (sscanf_s(v.c_str(), "%d.%d", &major, &minor) < 1)
-        return false;
-    return (major > 7) || (major == 7 && minor >= 1);
-}
-
 static bool ApiLoadThemeAvailable() {
     return VersionAtLeast71(g_currentVersion);
 }
@@ -653,7 +703,10 @@ static void ApplyThemeNow(const std::string& desired) {
         (void)mn::Api::SetCfgItem("theme", desired.c_str());
 
     auto* copy = new std::string(desired);
-    if (!PostMessageW(g_dispatcher, MN_APPLY_THEME, 0, (LPARAM)copy)) delete copy;
+    if (!g_dispatcher || !IsWindow(g_dispatcher) ||
+        !PostMessageW(g_dispatcher, MN_APPLY_THEME, 0, (LPARAM)copy)) {
+        delete copy;
+    }
 }
 
 // slot: 0 = cancel preview (restore auto theme), 1 = light, 2 = dark.
@@ -668,13 +721,19 @@ static void ApplyPreview(int slot) {
     else                theme = IsWindowsLightMode() ? g_lightTheme : g_darkTheme;
     if (g_lockReady) LeaveCriticalSection(&g_stateLock);
 
-    // 7.1+ can open the app's Settings window so there is a themed window to
-    // look at even when the launcher starts hidden. Called from WM_COMMAND on
-    // the main thread (OpenWindow is not thread safe).
+    // 7.1 can open the app's Settings window so there is a themed window to
+    // look at even when the launcher starts hidden. 7.2+ prefers the main
+    // window when it is already visible; only fall back to Settings when the
+    // main window is hidden. Called from WM_COMMAND on the main thread
+    // (OpenWindow is not thread safe).
     if (slot != 0 && previousSlot == 0 &&
         ApiLoadThemeAvailable() && mn::_MN_API_FN && mn::_MN_CTX) {
-        (void)mn::Api::OpenWindow(mn::Api::OWCODE::Set);
-        LogA("preview: OpenWindow(Set)");
+        if (VersionAtLeast72(g_currentVersion) && IsAppMainWindowViewable()) {
+            LogA("preview: main window visible, skip OpenWindow(Set)");
+        } else {
+            (void)mn::Api::OpenWindow(mn::code::openWin::Set);
+            LogA("preview: OpenWindow(Set)");
+        }
     }
 
     if (g_enabled && g_functional) ApplyThemeNow(theme);
@@ -686,6 +745,7 @@ static void ApplyPreview(int slot) {
 static void HideSettingsUI() {
     if (!g_settingsWnd) return;
     ShowWindow(g_settingsWnd, SW_HIDE);
+    g_dropdownOpen = false;
     if (g_previewSlot != 0) ApplyPreview(0);
 }
 
@@ -797,10 +857,10 @@ static void RefreshSettingsUI() {
 // 用于 MN_DPI_SYNC：启动时 DPI 从 96 变为 144 会触发它，
 // 若这里显示窗口，就会绕过 g_notice / MN_SHOW_UI 的控制而误弹设置窗口。
 static void PlaceWindow(bool show = true) {
-    HWND anchor = g_appSettingsHwnd;
+    HWND anchor = g_appSettingsHwnd.load();
     if (!anchor || !IsWindow(anchor)) {
         anchor = FindAppWindow(L"_ArWin_MayeNanoLauncher");
-        if (anchor && !IsWindowVisible(anchor)) anchor = nullptr;
+        if (anchor && (!IsWindowVisible(anchor) || IsIconic(anchor))) anchor = nullptr;
     }
 
     // Use the same DPI as the application window (the process can be
@@ -983,6 +1043,12 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
         return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
     }
     case WM_COMMAND:
+        // Combo notifications arrive as WM_COMMAND with the notification code
+        // in HIWORD(wp); track dropdown state for the monitor thread.
+        if (LOWORD(wp) == ID_COMBO_LIGHT || LOWORD(wp) == ID_COMBO_DARK) {
+            if (HIWORD(wp) == CBN_DROPDOWN) g_dropdownOpen = true;
+            else if (HIWORD(wp) == CBN_CLOSEUP) g_dropdownOpen = false;
+        }
         switch (LOWORD(wp)) {
         case ID_BTN_SAVE:  SaveSettingsUI(); return 0;
         case ID_BTN_CLOSE: HideSettingsUI(); return 0;
@@ -1004,6 +1070,15 @@ static LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+// Create first-run.done only after the first-run window has actually been
+// shown. Creating it earlier would lose the one-time prompt when the popup is
+// deferred and the app exits before the main window appears.
+static void MarkFirstRunDone() {
+    HANDLE f = CreateFileW(g_firstRunFlag.c_str(), GENERIC_WRITE, 0, nullptr,
+                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+}
+
 static LRESULT CALLBACK DispatcherWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case MN_APPLY_THEME: {
@@ -1011,7 +1086,15 @@ static LRESULT CALLBACK DispatcherWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
         if (theme) { CallInternalTheme(*theme); delete theme; }
         return 0;
     }
-    case MN_SHOW_UI:   PlaceWindow(); RefreshSettingsUI(); return 0;
+    case MN_SHOW_UI:
+        g_pendingStartupPopup = false;
+        if (g_firstRunNoticePending) {
+            g_firstRunNoticePending = false;
+            MarkFirstRunDone();
+        }
+        PlaceWindow();
+        RefreshSettingsUI();
+        return 0;
     case MN_HIDE_UI:   HideSettingsUI(); return 0;
     case MN_REFRESH_UI: RefreshSettingsUI(); return 0;
     case MN_UI_THEME:
@@ -1036,10 +1119,13 @@ static LRESULT CALLBACK DispatcherWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
 }
 
 static void CreateWindows() {
+    if (g_dispatcher && IsWindow(g_dispatcher)) return;
+
     HMODULE hmod = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        (LPCWSTR)&DispatcherWndProc, &hmod);
+    g_hInstance = hmod;
 
     WNDCLASSW wc{};
     wc.lpfnWndProc = DispatcherWndProc;
@@ -1103,6 +1189,15 @@ static unsigned __stdcall MonitorThread(LPVOID) {
     int lastPostedDpi = 0;
     bool lastLight = IsWindowsLightMode();
     while (g_running.load()) {
+        // Fallback in case the host showed the main window before sending
+        // WinMain_Show (or the event was missed).
+        if (g_pendingStartupPopup && IsAppMainWindowVisible()) {
+            g_pendingStartupPopup = false;
+            LogA("main window visible; showing deferred first-run popup");
+            Post(MN_REFRESH_UI);
+            Post(MN_SHOW_UI);
+        }
+
         bool light = IsWindowsLightMode();
         ApplyTheme(light);
 
@@ -1129,11 +1224,7 @@ static unsigned __stdcall MonitorThread(LPVOID) {
         // But do NOT re-assert while a theme dropdown is open: this loop runs
         // every 300ms, and forcing the settings window back to the top pushes
         // it above its own (non-topmost) dropdown list, hiding the choices.
-        const UINT CB_GETDROPPEDSTATE_MSG = 0x0157;
-        bool dropdownOpen =
-            (g_comboLight && SendMessageW(g_comboLight, CB_GETDROPPEDSTATE_MSG, 0, 0)) ||
-            (g_comboDark  && SendMessageW(g_comboDark,  CB_GETDROPPEDSTATE_MSG, 0, 0));
-        if (!dropdownOpen && g_settingsWnd && IsWindowVisible(g_settingsWnd)) {
+        if (!g_dropdownOpen && g_settingsWnd && IsWindowVisible(g_settingsWnd)) {
             LONG_PTR ex = GetWindowLongPtr(g_settingsWnd, GWL_EXSTYLE);
             HWND z = (ex & WS_EX_TOPMOST) ? HWND_TOPMOST : HWND_TOP;
             SetWindowPos(g_settingsWnd, z, 0, 0, 0, 0,
@@ -1178,7 +1269,6 @@ static void StartMonitor() {
     InitPaths();
     if (g_running.exchange(true)) return;
 
-    g_targetPid = GetCurrentProcessId();
     if (!g_lockReady) {
         InitializeCriticalSection(&g_stateLock);
         g_lockReady = true;
@@ -1191,11 +1281,14 @@ static void StartMonitor() {
     g_uiDark = !IsWindowsLightMode();
     ApplySettingsTheme(g_uiDark);
 
+    g_notice.clear();
+    g_firstRunNoticePending = false;
     bool firstRun = (GetFileAttributesW(g_firstRunFlag.c_str()) == INVALID_FILE_ATTRIBUTES);
     if (firstRun) {
-        HANDLE f = CreateFileW(g_firstRunFlag.c_str(), GENERIC_WRITE, 0, nullptr,
-                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+        // Do not create first-run.done yet: if the popup is deferred and the
+        // app exits before the main window is ever shown, the next launch
+        // should still treat this as the first run.
+        g_firstRunNoticePending = true;
         g_notice += L"首次安装：请确认下面的主题选择，然后点击「保存」。\r\n"
                     L"之后仅在主题文件丢失或打开软件设置时才会弹出。";
     }
@@ -1212,18 +1305,70 @@ static void StartMonitor() {
     }
 
     if (!g_notice.empty()) {
-        Post(MN_REFRESH_UI);
-        Post(MN_SHOW_UI);
+        // 7.2+ sends WinMain_Show when the launcher window is actually shown.
+        // Defer the first-run popup until then so a hidden startup does not
+        // abruptly put our settings window on screen. 7.1 and older keep the
+        // old behavior (show immediately).
+        if (firstRun && VersionAtLeast72(g_currentVersion) && !IsAppMainWindowVisible()) {
+            g_pendingStartupPopup = true;
+            LogA("first-run popup deferred until main window show");
+        } else {
+            Post(MN_REFRESH_UI);
+            Post(MN_SHOW_UI);
+        }
     }
     if (!g_enabled || !g_functional) return;
 
     g_thread = (HANDLE)_beginthreadex(nullptr, 0, MonitorThread, nullptr, 0, nullptr);
+    if (!g_thread) {
+        g_running = false;
+        LogA("monitor thread creation failed");
+    }
 }
 
-static void StopMonitor() {
+static void DestroyWindows() {
+    // Drop the control handles first: DestroyWindow() sends messages that may
+    // otherwise reach handlers reading stale HWNDs.
+    g_comboLight = g_comboDark = nullptr;
+    g_chkEnable = g_chkFollow = nullptr;
+    g_btnPreviewLight = g_btnPreviewDark = nullptr;
+    g_staticStatus = g_staticNotice = nullptr;
+    g_appSettingsHwnd.store(nullptr);
+
+    if (g_settingsWnd) {
+        DestroyWindow(g_settingsWnd);
+        g_settingsWnd = nullptr;
+    }
+    if (g_dispatcher) {
+        DestroyWindow(g_dispatcher);
+        g_dispatcher = nullptr;
+    }
+
+    if (g_hInstance) {
+        UnregisterClassW(L"MN_AutoTheme_Settings", g_hInstance);
+        UnregisterClassW(L"MN_AutoTheme_Msg", g_hInstance);
+        g_hInstance = nullptr;
+    }
+
+    if (g_font) { DeleteObject(g_font); g_font = nullptr; }
+    if (g_uiBgBrush) { DeleteObject(g_uiBgBrush); g_uiBgBrush = nullptr; }
+    if (g_uiEditBrush) { DeleteObject(g_uiEditBrush); g_uiEditBrush = nullptr; }
+
+    g_settingsOpen = false;
+    g_previewSlot = 0;
+    g_dropdownOpen = false;
+    LogA("destroyed plugin windows");
+}
+
+static void StopMonitor(bool destroyWindows) {
+    g_pendingStartupPopup = false;
     g_running = false;
     if (g_thread) {
-        WaitForSingleObject(g_thread, 1000);
+        // The monitor loop wakes at most every 300 ms and no longer sends
+        // synchronous messages to the UI thread, so this should always return
+        // quickly; log if a stuck thread forced us past the timeout.
+        if (WaitForSingleObject(g_thread, 2000) == WAIT_TIMEOUT)
+            LogA("monitor thread did not stop within 2s");
         CloseHandle(g_thread);
         g_thread = nullptr;
     }
@@ -1231,17 +1376,28 @@ static void StopMonitor() {
         DeleteCriticalSection(&g_stateLock);
         g_lockReady = false;
     }
+    if (destroyWindows) DestroyWindows();
 }
 
-mn::_MN_RESULT _MN_Notify(unsigned int msg, void* p1, void* /*p2*/) {
+mn::_MN_RESULT _MN_Notify(mn::code::notify msg, void* p1, void* /*p2*/) {
     switch (msg) {
     case mn::code::notify::Load:
     case mn::code::notify::Enable:
         StartMonitor();
         break;
     case mn::code::notify::Disable:
+        StopMonitor(false);
+        break;
     case mn::code::notify::Destroy:
-        StopMonitor();
+        StopMonitor(true);
+        break;
+    case mn::code::notify::WinMain_Show:
+        if (g_pendingStartupPopup) {
+            g_pendingStartupPopup = false;
+            LogA("main window shown; showing deferred first-run popup");
+            Post(MN_REFRESH_UI);
+            Post(MN_SHOW_UI);
+        }
         break;
     case mn::code::notify::Search_Init:
     case mn::code::notify::InitType_Other: {
@@ -1249,7 +1405,7 @@ mn::_MN_RESULT _MN_Notify(unsigned int msg, void* p1, void* /*p2*/) {
         // need no search registration. Search-type hosts still send
         // Search_Init with a _SEARCH_INFO pointer; keep a harmless dummy key
         // so the host keeps the plugin alive.
-        LogA("init event msg=%u param=%p", msg, p1);
+        LogA("init event msg=%u param=%p", (unsigned)msg, p1);
         auto info = (mn::_SEARCH_INFO*)p1;
         if (!info) return True;
         info->name = "Auto Theme";
@@ -1263,6 +1419,8 @@ mn::_MN_RESULT _MN_Notify(unsigned int msg, void* p1, void* /*p2*/) {
     }
     case mn::code::notify::Open_Option:
         Post(MN_SHOW_UI);
+        break;
+    default:
         break;
     }
     return 0;
