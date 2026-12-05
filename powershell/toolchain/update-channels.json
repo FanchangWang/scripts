@@ -159,7 +159,7 @@
     "ghidra": { "channel": "manual-fixed", "note": "官方 ZIP，手动固定 12.2.0；需要 Java 25，旧版 12.1.4 保留。" },
     "ida-pro": { "channel": "manual-fixed", "note": "正版授权手动安装，固定 9.4；不要通过包管理器升级。" },
     "ida-mcp-registration": { "channel": "generated", "note": "由 refresh 从 ida-mcp-registration-template.json 生成（C:\\Users\\guyue\\.local\\share\\rea\\ida-mcp.json），指向 ida-mcp.exe stdio --agent=rea，protocol=hexrays，headless + idalib（IDA_NEXUS_IDALIB_ONLY=1）；由 rea-check 校验（路径 + 内容）。不要手改。" },
-    "ida-mcp": { "channel": "uv", "package": "ida-mcp", "check": "uv tool list", "upgrade": "uv tool upgrade ida-mcp", "note": "官方 Hex-Rays IDA MCP Server（HexRaysSA/ida-mcp），uv tool 安装，版本 20261028.0.3；GUI 插件由 uvx ida-hcli plugin install 安装。现为 REA 唯一 IDA MCP 方案，REA 7.0.0 实测通过。" },
+    "ida-mcp": { "channel": "uv", "package": "ida-mcp", "check": "uv tool list --outdated", "upgrade": "uv tool upgrade ida-mcp", "note": "官方 Hex-Rays IDA MCP Server（HexRaysSA/ida-mcp），uv tool 安装，已升级到 20261204.0.1（原 20261028.0.3，ida-nexus 0.14.3）；GUI 插件由 uvx ida-hcli plugin install 安装。现为 REA 唯一 IDA MCP 方案，REA 7.0.0 实测通过。" },
     "ida-hcli": { "channel": "uvx", "package": "ida-hcli", "check": "uvx ida-hcli --version", "upgrade": "uvx ida-hcli 自动取最新版", "note": "Hex-Rays CLI，用于安装/管理官方 IDA MCP 插件；按需 uvx 运行，不作为常驻工具。" },
     "ida-python-venv": { "channel": "uv", "note": "IDA 专用 Python 虚拟环境 C:\\Users\\guyue\\AppData\\Roaming\\Hex-Rays\\IDA Pro\\venv，由 uvx ida-hcli ida python create-environment 创建，用户环境变量 IDAPYTHON_VENV_EXECUTABLE 已设置。" },
     "chrome": { "channel": "winget", "package": "Google.Chrome", "check": "winget upgrade Google.Chrome" },
