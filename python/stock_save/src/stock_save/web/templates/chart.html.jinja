@@ -28,20 +28,39 @@ body { display: flex; flex-direction: column; }
     transition: background .18s ease, color .18s ease;
 }
 .seg button:hover { color: var(--text); background: var(--surface); }
-.seg button.active { background: var(--accent); color: #ffffff; }
+/* 曲线配色已从褐色改为蓝 / 青绿，选中态用中性深灰，避免和新配色打架 */
+.seg button.active { background: #1f2937; color: #ffffff; }
 .field-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
 .hint-line { font-size: 12px; color: var(--text-dim); }
+.badge {
+    display: none; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 600; padding: 4px 10px;
+    border-radius: 999px; border: 1px solid var(--border);
+    color: var(--text-dim); background: var(--surface); white-space: nowrap;
+}
+.badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.badge--live { color: #0f766e; border-color: #99f6e4; background: #f0fdfa; }
+.badge--live::before { animation: pulse 1.6s ease-in-out infinite; }
+.badge--ok { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; }
+.badge--muted { color: #64748b; }
+.badge--warn { color: #b3261e; border-color: #f4c7c3; background: #fef3f2; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .canvas-holder { flex: 1 1 auto; min-height: 0; position: relative; background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius); }
 canvas { display: block; width: 100% !important; height: 100% !important; }
-.loading, .error {
+.loading, .error, .notice {
     position: absolute; inset: 0; display: flex;
     align-items: center; justify-content: center;
     font-size: 16px; color: var(--text-dim);
 }
 .error { flex-direction: column; gap: 14px; color: #8a1c1c; }
-.error button {
-    flex: none; padding: 8px 20px; background: var(--accent); color: #ffffff;
+.notice { display: none; flex-direction: column; gap: 10px; align-items: center; text-align: center; padding: 24px; }
+.notice__icon { width: 36px; height: 36px; color: #c3ccd8; margin-bottom: 2px; }
+.notice strong { font-size: 17px; font-weight: 600; color: var(--text); }
+.notice p { margin: 0; font-size: 13px; color: var(--text-dim); max-width: 48ch; line-height: 1.7; }
+.error button, .notice a {
+    flex: none; display: inline-block; padding: 8px 20px; background: #1f2937; color: #ffffff;
     border: 0; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+    text-decoration: none;
 }
 @media (max-width: 600px) {
     .chart-wrapper { padding: 8px 6px; }
@@ -55,11 +74,12 @@ canvas { display: block; width: 100% !important; height: 100% !important; }
 <div class="chart-wrapper">
     <div class="chart-head">
         <span class="legend-title">View</span>
-        <div class="seg" role="group" aria-label="展示模式">
-            <button id="modeTrend" class="{{ 'active' if initial_mode == 'trend' else '' }}" onclick="setMode('trend')">连续趋势</button>
-            <button id="modeCompare" class="{{ 'active' if initial_mode == 'compare' else '' }}" onclick="setMode('compare')">多轴对比</button>
+        <div class="seg seg-modes" role="group" aria-label="展示模式">
+            <button data-mode="today" class="{{ 'active' if initial_mode == 'today' else '' }}" onclick="setMode('today')">今日</button>
+            <button data-mode="trend" class="{{ 'active' if initial_mode == 'trend' else '' }}" onclick="setMode('trend')">连续趋势</button>
+            <button data-mode="compare" class="{{ 'active' if initial_mode == 'compare' else '' }}" onclick="setMode('compare')">多轴对比</button>
         </div>
-        <span id="weeksControl" class="field-inline" style="{{ 'display:none' if initial_mode == 'compare' else '' }}">
+        <span id="weeksControl" class="field-inline">
             <span>周数</span>
             <div class="seg" id="weeksSeg" role="group" aria-label="选择周数">
                 <button data-weeks="1" class="{{ 'active' if initial_weeks == 1 else '' }}" onclick="setWeeks(1)">1</button>
@@ -72,10 +92,17 @@ canvas { display: block; width: 100% !important; height: 100% !important; }
             <span>显示</span>
             <div class="seg" id="seriesSeg" role="group" aria-label="选择显示的周"></div>
         </span>
-        <span class="hint-line" id="modeHint" style="{{ 'display:none' if initial_mode == 'compare' else '' }}">连续趋势：把所选周数按时间串成一条线，便于看总走势</span>
+        <span id="liveBadge" class="badge"></span>
+        <span class="hint-line" id="modeHint"></span>
     </div>
     <div class="canvas-holder">
         <div class="loading" id="loading">加载数据中…</div>
+        <div class="notice" id="notice">
+            <svg class="notice__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>
+            <strong id="noticeTitle">今天不是交易日</strong>
+            <p id="noticeMsg"></p>
+            <a id="noticeLink" href="/cookie" style="display:none">去配置 Cookie</a>
+        </div>
         <div class="error" id="error" style="display:none;">
             <span id="errorMsg"></span>
             <button onclick="fetchData()">重试</button>
@@ -89,7 +116,11 @@ canvas { display: block; width: 100% !important; height: 100% !important; }
 <script src="/static/hammerjs@2.0.8.min.js"></script>
 <script src="/static/chartjs-plugin-zoom.min.js"></script>
 <script>
-const COLORS = ['#b45309', '#2563eb', '#7c3aed', '#15803d', '#be123c', '#a16207', '#475569'];
+// 配色：连续趋势用蓝，今日分时（以及趋势图里今天那一段）用青绿，
+// 多轴对比按周轮换一组不含褐色 / 不含涨跌红绿的色板。
+const TREND_COLOR = '#2563eb';
+const TODAY_COLOR = '#0d9488';
+const COMPARE_COLORS = ['#0d9488', '#7c3aed', '#db2777', '#2563eb', '#0891b2', '#f97316', '#64748b'];
 const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五'];
 
 const TRADING_SLOTS = [];
@@ -105,28 +136,52 @@ for (let d = 0; d < 5; d++) {
     }
 }
 
+const REFRESH_MS = 60000;
+const LIVE_PHASES = ['pre_open', 'morning', 'lunch', 'afternoon'];
+
 let chart = null;
 let allData = null;
 let mode = '{{ initial_mode }}';
 let weekCount = {{ initial_weeks }};
+let refreshTimer = null;
+
 const loadingEl = document.getElementById('loading');
+const noticeEl = document.getElementById('notice');
+const noticeTitleEl = document.getElementById('noticeTitle');
+const noticeMsgEl = document.getElementById('noticeMsg');
+const noticeLinkEl = document.getElementById('noticeLink');
 const errorEl = document.getElementById('error');
 const errorMsgEl = document.getElementById('errorMsg');
 const canvasEl = document.getElementById('stockChart');
 const weeksControl = document.getElementById('weeksControl');
 const seriesControl = document.getElementById('seriesControl');
 const seriesSeg = document.getElementById('seriesSeg');
+const badgeEl = document.getElementById('liveBadge');
+const hintEl = document.getElementById('modeHint');
 
 // 初始模式/周数由服务端根据 ?mode=&weeks= 渲染，这里直接取数即可
 syncUrl();
+applyLayout();
 fetchData();
 
 // 让 URL 跟随当前视图（模式 / 周数），便于分享与刷新
 function syncUrl() {
-    var params = new URLSearchParams();
+    const params = new URLSearchParams();
     params.set('mode', mode);
     if (mode === 'trend') params.set('weeks', String(weekCount));
     history.replaceState(null, '', location.pathname + '?' + params.toString());
+}
+
+function applyLayout() {
+    weeksControl.style.display = mode === 'trend' ? 'inline-flex' : 'none';
+    seriesControl.style.display = mode === 'compare' ? 'inline-flex' : 'none';
+    const hints = {
+        today: '今日：只显示当天分时，交易时段内每分钟自动刷新（不落盘）',
+        trend: '连续趋势：把所选周数按时间串成一条线；今天这一段为实时数据',
+        compare: '',
+    };
+    hintEl.textContent = hints[mode] || '';
+    hintEl.style.display = hints[mode] ? '' : 'none';
 }
 
 // 用 Chart.js 自带 API 切换数据集可见性
@@ -142,7 +197,7 @@ function toggleSeries(index) {
 function syncSeriesButtons() {
     if (!chart) return;
     seriesSeg.querySelectorAll('button').forEach(function (b) {
-        var i = parseInt(b.getAttribute('data-index'), 10);
+        const i = parseInt(b.getAttribute('data-index'), 10);
         b.classList.toggle('active', chart.isDatasetVisible(i));
     });
 }
@@ -151,7 +206,7 @@ function buildSeriesButtons() {
     seriesSeg.innerHTML = '';
     if (!allData || mode !== 'compare') return;
     allData.weeks.forEach(function (week, i) {
-        var btn = document.createElement('button');
+        const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = week.week_display;
         btn.setAttribute('data-index', String(i));
@@ -163,10 +218,14 @@ function buildSeriesButtons() {
     syncSeriesButtons();
 }
 
-async function fetchData() {
-    loadingEl.style.display = 'flex';
-    errorEl.style.display = 'none';
-    canvasEl.style.display = 'none';
+async function fetchData(opts) {
+    const silent = !!(opts && opts.silent);
+    if (!silent) {
+        loadingEl.style.display = 'flex';
+        errorEl.style.display = 'none';
+        noticeEl.style.display = 'none';
+        canvasEl.style.display = 'none';
+    }
     try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 15000);
@@ -177,68 +236,118 @@ async function fetchData() {
         redraw();
     } catch (err) {
         console.error('获取数据失败:', err);
+        if (silent) return;   // 自动刷新失败时保留当前画面，不打断浏览
         showError(err.name === 'AbortError' ? '请求超时，请检查网络连接' : '获取数据失败，请检查服务器是否运行');
     }
 }
 
 function setMode(next) {
+    if (next === mode) return;
     mode = next;
-    document.getElementById('modeTrend').classList.toggle('active', next === 'trend');
-    document.getElementById('modeCompare').classList.toggle('active', next === 'compare');
-    document.getElementById('modeHint').style.display = next === 'compare' ? 'none' : '';
+    document.querySelectorAll('.seg-modes button').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-mode') === next);
+    });
+    applyLayout();
     syncUrl();
     refreshNav();
     redraw();
+    scheduleRefresh();
 }
 
 // 切换模式后让顶部菜单高亮跟随
 function refreshNav() {
     document.querySelectorAll('.nav-link').forEach(function (a) {
-        var wanted = a.getAttribute('data-mode');
+        const wanted = a.getAttribute('data-mode');
         if (wanted) a.classList.toggle('active', wanted === mode);
     });
 }
 
-function prepareCompareData(data) {
-    const datasets = data.weeks.map((week, i) => {
-        const color = COLORS[i % COLORS.length];
-        const values = TRADING_SLOTS.map(time => {
-            for (const day of week.days) {
-                const item = day.items.find(it => it.time === time);
-                if (item) return item.price;
-            }
-            return null;
-        });
-        return {
-            label: week.week_display, data: values,
-            borderColor: color, backgroundColor: color + '18',
-            tension: 0.1, pointRadius: 0, pointHoverRadius: 5,
-            pointHoverBackgroundColor: color, pointHoverBorderColor: '#ffffff', pointHoverBorderWidth: 2,
-        };
-    });
-    return { labels: TRADING_SLOTS, datasets };
+function buildCompare(data) {
+    return {
+        labels: TRADING_SLOTS,
+        datasets: data.weeks.map(function (week, i) {
+            const color = COMPARE_COLORS[i % COMPARE_COLORS.length];
+            const prices = new Map();
+            week.days.forEach(function (day) {
+                day.items.forEach(function (it) {
+                    if (it.price != null && !prices.has(it.time)) prices.set(it.time, it.price);
+                });
+            });
+            const values = TRADING_SLOTS.map(function (time) {
+                const v = prices.get(time);
+                return v == null ? null : v;
+            });
+            return {
+                label: week.week_display, data: values,
+                borderColor: color, backgroundColor: color + '18',
+                tension: 0.1, pointRadius: 0, pointHoverRadius: 5,
+                pointHoverBackgroundColor: color, pointHoverBorderColor: '#ffffff', pointHoverBorderWidth: 2,
+            };
+        }),
+    };
 }
 
-function prepareTrendData(data, weekCount) {
-    const weeks = data.weeks.slice(0, weekCount).slice().reverse();
+function buildTrend(data, weeks) {
+    const asc = data.weeks.slice(0, weeks).slice().reverse();
     const points = [];
-    for (const week of weeks) {
-        for (const day of week.days) {
-            for (const item of day.items) {
-                const time = (item.time || '').split(' ')[1] || item.time || '';
-                points.push({ label: `${day.date} ${time}`.trim(), value: item.price, ts: item.timestamp || 0 });
-            }
-        }
+    asc.forEach(function (week) {
+        week.days.forEach(function (day) {
+            day.items.forEach(function (item) {
+                if (item.price == null) return;
+                const hhmm = (item.time || '').split(' ')[1] || item.time || '';
+                points.push({
+                    label: `${day.date} ${hhmm}`.trim(),
+                    value: item.price,
+                    ts: item.timestamp || 0,
+                    live: !!day.live,
+                });
+            });
+        });
+    });
+    points.sort(function (a, b) { return a.ts - b.ts; });
+
+    const firstLive = points.findIndex(function (p) { return p.live; });
+    const labels = points.map(function (p) { return p.label; });
+    const datasets = [];
+
+    // 历史段：全部来自磁盘归档
+    if (firstLive !== 0) {
+        datasets.push({
+            label: '历史归档',
+            data: points.map(function (p, i) {
+                return (firstLive === -1 || i < firstLive) ? p.value : null;
+            }),
+            borderColor: TREND_COLOR, backgroundColor: 'rgba(37, 99, 235, .07)',
+            fill: true, tension: 0.1, pointRadius: 0, pointHoverRadius: 4,
+            pointHoverBackgroundColor: TREND_COLOR, pointHoverBorderColor: '#ffffff', pointHoverBorderWidth: 2,
+        });
     }
-    points.sort((a, b) => a.ts - b.ts);
-    const color = COLORS[0];
+    // 今日实时段：从历史段最后一个点起笔，保证视觉上连续
+    if (firstLive !== -1) {
+        datasets.push({
+            label: '今日实时',
+            data: points.map(function (p, i) {
+                if (i === firstLive - 1) return p.value;
+                return i >= firstLive ? p.value : null;
+            }),
+            borderColor: TODAY_COLOR, backgroundColor: 'rgba(13, 148, 136, .08)',
+            borderWidth: 2.4, fill: false, tension: 0.1, pointRadius: 0, pointHoverRadius: 4,
+            pointHoverBackgroundColor: TODAY_COLOR, pointHoverBorderColor: '#ffffff', pointHoverBorderWidth: 2,
+        });
+    }
+    return { labels: labels, datasets: datasets };
+}
+
+function buildToday(today) {
+    const items = today.items || [];
     return {
-        labels: points.map(p => p.label),
+        labels: items.map(function (it) { return (it.time || '').split(' ')[1] || it.time; }),
         datasets: [{
-            label: `${weekCount}周连续趋势`, data: points.map(p => p.value),
-            borderColor: color, backgroundColor: color + '12',
-            tension: 0.1, pointRadius: 0, pointHoverRadius: 4,
-            pointHoverBackgroundColor: color, pointHoverBorderColor: '#ffffff', pointHoverBorderWidth: 2,
+            label: `${today.date} ${today.weekday}`,
+            data: items.map(function (it) { return it.price; }),
+            borderColor: TODAY_COLOR, backgroundColor: 'rgba(13, 148, 136, .08)',
+            fill: true, tension: 0.1, pointRadius: 0, pointHoverRadius: 4,
+            pointHoverBackgroundColor: TODAY_COLOR, pointHoverBorderColor: '#ffffff', pointHoverBorderWidth: 2,
         }],
     };
 }
@@ -254,20 +363,87 @@ function setWeeks(n) {
 
 function redraw() {
     if (!allData) return;
-    weeksControl.style.display = mode === 'compare' ? 'none' : 'inline-flex';
-    seriesControl.style.display = mode === 'compare' ? 'inline-flex' : 'none';
-    const chartData = mode === 'compare' ? prepareCompareData(allData) : prepareTrendData(allData, weekCount);
-    drawChart(chartData);
+    const today = allData.today || {};
+    updateBadge(today);
+    scheduleRefresh();
+
+    if (mode === 'today') {
+        if (!today.is_trading_day || !(today.items && today.items.length)) {
+            showTodayEmpty(today);
+            return;
+        }
+        hidePanels();
+        drawChart(buildToday(today), '时间');
+        return;
+    }
+
+    hidePanels();
+    const chartData = mode === 'compare' ? buildCompare(allData) : buildTrend(allData, weekCount);
+    drawChart(chartData, '交易时间');
     if (mode === 'compare') buildSeriesButtons();
 }
 
-function drawChart(chartData) {
+function updateBadge(today) {
+    if (mode === 'today' || !today.phase) {
+        badgeEl.style.display = 'none';
+        return;
+    }
+    let text = '';
+    let tone = 'muted';
+    switch (today.phase) {
+        case 'morning':
+        case 'afternoon': text = '实时 · 交易中'; tone = 'live'; break;
+        case 'lunch': text = '午间休市 · 实时'; tone = 'live'; break;
+        case 'pre_open': text = '未开盘'; tone = 'muted'; break;
+        case 'closed':
+            text = today.persisted ? '已收盘 · 已落盘' : '已收盘 · 未落盘';
+            tone = today.persisted ? 'ok' : 'muted';
+            break;
+        case 'weekend':
+        case 'holiday': text = '非交易日'; tone = 'muted'; break;
+        case 'no_cookie': text = 'Cookie 缺失'; tone = 'warn'; break;
+        case 'error': text = '行情获取失败'; tone = 'warn'; break;
+        default: text = '';
+    }
+    badgeEl.textContent = text;
+    badgeEl.className = 'badge' + (text ? ' badge--' + tone : '');
+    badgeEl.style.display = text ? 'inline-flex' : 'none';
+}
+
+function hidePanels() {
+    loadingEl.style.display = 'none';
+    noticeEl.style.display = 'none';
+    errorEl.style.display = 'none';
+}
+
+function showTodayEmpty(today) {
+    hidePanels();
+    canvasEl.style.display = 'none';
+    if (chart) { chart.destroy(); chart = null; }
+
+    const titles = {
+        weekend: '周末休市',
+        holiday: '今天不是交易日',
+        pre_open: '今日尚未开盘',
+        no_cookie: '无法获取今日行情',
+        error: '获取今日行情失败',
+    };
+    noticeTitleEl.textContent = titles[today.phase] || '今日暂无行情';
+    noticeMsgEl.textContent = today.message || '';
+    const needCookie = today.phase === 'no_cookie';
+    noticeLinkEl.style.display = needCookie ? 'inline-block' : 'none';
+    noticeEl.style.display = 'flex';
+}
+
+function drawChart(chartData, xTitle) {
     loadingEl.style.display = 'none';
     errorEl.style.display = 'none';
+    noticeEl.style.display = 'none';
     canvasEl.style.display = 'block';
     if (chart) chart.destroy();
 
     const small = window.innerWidth < 600;
+    const isToday = mode === 'today';
     chart = new Chart(canvasEl.getContext('2d'), {
         type: 'line',
         data: chartData,
@@ -282,9 +458,16 @@ function drawChart(chartData) {
                     borderColor: '#cbd3de', borderWidth: 1,
                     padding: 12, titleFont: { size: 13 }, bodyFont: { size: 12 },
                     callbacks: {
+                        title(items) {
+                            if (!items.length) return '';
+                            return chartData.labels[items[0].dataIndex] || '';
+                        },
                         label(ctx) {
+                            const v = ctx.parsed.y;
+                            if (v == null) return '';
+                            if (isToday) return `价格 ${v.toFixed(2)} 元`;
                             const label = ctx.dataset.label || '';
-                            return label ? `${label}: ${ctx.parsed.y?.toFixed(2)}` : '';
+                            return label ? `${label}: ${v.toFixed(2)}` : v.toFixed(2);
                         }
                     }
                 },
@@ -309,7 +492,7 @@ function drawChart(chartData) {
             },
             scales: {
                 x: {
-                    title: { display: !small, text: '交易时间', color: '#566173' },
+                    title: { display: !small, text: xTitle, color: '#566173' },
                     grid: { display: false },
                     ticks: { color: '#3f4b5e', maxTicksLimit: small ? 6 : 12, font: { size: 11 } },
                     border: { color: '#cbd3de' }
@@ -326,9 +509,18 @@ function drawChart(chartData) {
     });
 }
 
+// 只在「今日」视图、且还在盘中（含未开盘 / 午休）时自动刷新，避免打断趋势图的缩放
+function scheduleRefresh() {
+    if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+    if (mode !== 'today' || !allData || !allData.today) return;
+    if (LIVE_PHASES.indexOf(allData.today.phase) === -1) return;
+    refreshTimer = setInterval(function () { fetchData({ silent: true }); }, REFRESH_MS);
+}
+
 function showError(msg) {
     loadingEl.style.display = 'none';
     canvasEl.style.display = 'none';
+    noticeEl.style.display = 'none';
     errorEl.style.display = 'flex';
     errorMsgEl.textContent = msg;
 }

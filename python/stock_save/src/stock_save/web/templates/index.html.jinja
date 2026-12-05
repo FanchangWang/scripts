@@ -4,7 +4,7 @@
 .page-head { margin-bottom: 24px; }
 .page-head h1 { font-size: clamp(23px, 5vw, 30px); line-height: 1.25; margin: 0 0 8px; }
 .page-head p { color: var(--text-dim); font-size: 15px; max-width: 62ch; margin: 0; }
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-bottom: 20px; }
 .card-link {
     display: flex; flex-direction: column; align-items: flex-start;
     min-height: 176px; padding: 22px 24px;
@@ -57,8 +57,16 @@
         <h2>Cookie 管理</h2>
         <p>配置并验证雪球访问凭证，失效时在此更新。</p>
     </a>
+    <a class="card-link" href="/chart?mode=today">
+        <span class="card-link__tag">02 / LIVE</span>
+        <span class="card-link__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13h4l3-8 4 14 3-8h6"/><circle cx="19.5" cy="6" r="1.6" fill="currentColor" stroke="none"/></svg>
+        </span>
+        <h2>今日实时</h2>
+        <p>只看当天分时曲线，盘中每分钟自动刷新，不写入归档。</p>
+    </a>
     <a class="card-link" href="/chart?mode=trend">
-        <span class="card-link__tag">02 / TREND</span>
+        <span class="card-link__tag">03 / TREND</span>
         <span class="card-link__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-5 3 3 5-7"/></svg>
         </span>
@@ -66,7 +74,7 @@
         <p>把所选周数按时间串成一条线，看总走势。</p>
     </a>
     <a class="card-link" href="/chart?mode=compare">
-        <span class="card-link__tag">03 / COMPARE</span>
+        <span class="card-link__tag">04 / COMPARE</span>
         <span class="card-link__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M6 16l4-3 3 2 5-6"/><path d="M6 11l4-2 3 3 5-5" opacity=".55"/></svg>
         </span>

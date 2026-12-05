@@ -25,6 +25,8 @@ class AppSettings:
 class DayData:
     date: str
     items: list[dict]
+    # True 表示这一天的数据来自内存实时行情，磁盘上还没有对应文件
+    live: bool = False
 
 
 @dataclass
