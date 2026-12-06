@@ -1,19 +1,23 @@
 {
   "wrapper_path": "~/.local/bin/rea-mcp",
-  "expected_launch": "~/code-tools/nodejs/bin/npx -y rea-agents@latest mcp",
-  "notes": "Read-only validation config for the generated Linux REA wrapper. Only FREE tools are mapped; paid IDA/JEB/Hopper are intentionally absent. Kuna is Windows-only per REA docs and is skipped.",
+  "expected_launch": "-y rea-agents@latest mcp",
+  "notes": "Config for the generated Linux REA wrapper. `toolchain.sh refresh` renders rea-mcp-template.sh with the current inventory; do not hand-edit the wrapper. `rea-check` is read-only validation. `levels` is how many directories to go up from the mapped tool path to obtain the env value (0 = the tool path itself). Only FREE tools are mapped; paid IDA/JEB/Hopper are intentionally absent, and Kuna is Windows-only per REA docs.",
+  "generate": true,
+  "template": "rea-mcp-template.sh",
+  "backup_existing": true,
+  "launch_tool": "npx",
   "env_map": [
-    { "env": "JAVA_HOME", "tool": "java25", "kind": "ancestor" },
-    { "env": "GHIDRA_INSTALL_DIR", "tool": "ghidra", "kind": "ancestor" },
-    { "env": "REA_OBJDUMP_COMMAND", "tool": "objdump", "kind": "exact" },
-    { "env": "REA_RIZIN_COMMAND", "tool": "rizin", "kind": "exact" },
-    { "env": "REA_WABT_BIN_DIRECTORY", "tool": "wabt", "kind": "ancestor" },
-    { "env": "REA_TSHARK_COMMAND", "tool": "tshark", "kind": "exact" },
-    { "env": "REA_CAPINFOS_COMMAND", "tool": "capinfos", "kind": "exact" },
-    { "env": "REA_JADX_MCP_JAR", "tool": "jadx-headless-mcp", "kind": "exact" },
-    { "env": "REA_APKTOOL_COMMAND", "tool": "apktool", "kind": "exact" },
-    { "env": "REA_ADB_PATH", "tool": "adb", "kind": "exact" },
-    { "env": "REA_ILSPY_CMD_PATH", "tool": "ilspycmd", "kind": "exact" },
-    { "env": "REA_BROWSER_EXECUTABLE", "tool": "chrome", "kind": "exact" }
+    { "env": "JAVA_HOME", "tool": "jdk25", "kind": "ancestor", "levels": 0 },
+    { "env": "GHIDRA_INSTALL_DIR", "tool": "ghidra", "kind": "ancestor", "levels": 2 },
+    { "env": "REA_OBJDUMP_COMMAND", "tool": "objdump", "kind": "exact", "levels": 0 },
+    { "env": "REA_RIZIN_COMMAND", "tool": "rizin", "kind": "exact", "levels": 0 },
+    { "env": "REA_WABT_BIN_DIRECTORY", "tool": "wabt", "kind": "ancestor", "levels": 1 },
+    { "env": "REA_TSHARK_COMMAND", "tool": "tshark", "kind": "exact", "levels": 0 },
+    { "env": "REA_CAPINFOS_COMMAND", "tool": "capinfos", "kind": "exact", "levels": 0 },
+    { "env": "REA_JADX_MCP_JAR", "tool": "jadx-headless-mcp", "kind": "exact", "levels": 0 },
+    { "env": "REA_APKTOOL_COMMAND", "tool": "apktool", "kind": "exact", "levels": 0 },
+    { "env": "REA_ADB_PATH", "tool": "adb", "kind": "exact", "levels": 0 },
+    { "env": "REA_ILSPY_CMD_PATH", "tool": "ilspycmd", "kind": "exact", "levels": 0 },
+    { "env": "REA_BROWSER_EXECUTABLE", "tool": "chrome", "kind": "exact", "levels": 0 }
   ]
 }
