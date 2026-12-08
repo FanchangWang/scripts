@@ -64,6 +64,15 @@
       "problemMatcher": []
     },
     {
+      "label": "lanepick: 发布 latest Release（lanepick-latest）",
+      "detail": "重建 dist/index.html 并替换 GitHub Release 附件，下载地址不变",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["tools/release_latest.py", "--build"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
       "label": "lanepick: 本地预览（8300）",
       "detail": "起 http://127.0.0.1:8300/index.html",
       "type": "process",

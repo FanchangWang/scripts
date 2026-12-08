@@ -43,6 +43,19 @@ python tools/sync_lanes.py --dry-run     # 预览会怎么重排
 python tools/sync_lanes.py               # 写回数据并重新合成 page/index.html
 ```
 
+下载页（固定入口，不用本地环境）：
+
+<https://github.com/FanchangWang/scripts/releases/download/lanepick-latest/lanepick-latest.html>
+
+这个 Release 的 tag `lanepick-latest` 每次都删掉在新提交上重建，附件同名替换，所以链接恒定。
+发新版：
+
+```bash
+python tools/release_latest.py --build    # 重建 dist 并替换 Release 附件
+python tools/release_latest.py            # 用现有 dist 直接重发
+python tools/release_latest.py --dry-run  # 只打印说明，不发布
+```
+
 ## 目录
 
 | 路径 | 说明 |
@@ -58,6 +71,7 @@ python tools/sync_lanes.py               # 写回数据并重新合成 page/inde
 | `tools/build_page.py` | `template.html` ＋ `page_data.json` ＋ `vendor.js` ＋ 图标 → `index.html`，`--check` 只校验 |
 | `tools/build_vendor.mjs` | 升级 three / gsap 时重打 `page/vendor.js`（esbuild，需临时装 node 依赖） |
 | `tools/sync_lanes.py` | 按 `config/lanes.json` 重排 `page_data.json` 再合成页面，`--dry-run` 只打印 |
+| `tools/release_latest.py` | 把 `dist/index.html` 发成固定入口 Release（tag `lanepick-latest`），`--build` 先重建、`--dry-run` 只打印 |
 | `src/lanepick/fetch.py` | 下载接口原文到 `data/raw.json`、`data/champions.json`（均 git 忽略） |
 | `src/lanepick/parse.py` | 解析两跳引用结构，规范化成 `Hero`；`load_voices` 取登场语音 |
 | `src/lanepick/lanes.py` | 分路配置读取（配置优先＋官方 route 兜底）、种子生成、`audit()` 校验 |
@@ -177,6 +191,7 @@ python tools/build_page_data.py --compose
 | lanepick: 从源数据全量重建页面 | `build_page_data.py --compose` |
 | lanepick: 重新合成页面 | `build_page.py`，只改模板时用 |
 | lanepick: 生成正式产物 dist/index.html | `build_page.py --dist`，对外分发前跑一次 |
+| lanepick: 发布 latest Release（lanepick-latest） | `release_latest.py --build`，重建并替换 Release 附件 |
 | lanepick: 校验页面数据 | `build_page.py --check` |
 | lanepick: 核对五路名单 | `lanepick lanes --check` |
 | lanepick: 本地预览（8300） | 静态服务 `page/`，访问 `/index.html` |
@@ -192,3 +207,4 @@ python tools/build_page_data.py --compose
 | 2026-12-08 | 生成物统一命名 `index.html`；`--dist` 输出对外分发的 `dist/index.html` |
 | 2026-12-08 | 整理页面目录：清掉旧版产物与无用配图，只留模板 / 数据 / 预览成品 |
 | 2026-12-08 | `demo/` 改名 `page/`；Three.js / GSAP / 图标全部内联，成品不再请求 CDN；新增站点图标与 `tools/build_vendor.mjs` |
+| 2026-12-08 | 新增 `tools/release_latest.py`，`dist/index.html` 发成固定入口 Release `lanepick-latest` |
