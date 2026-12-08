@@ -20,7 +20,7 @@
 // Plugin version — single source of truth, configured here in code.
 // Update this one macro to bump the version shown in the settings window
 // and reported to the host SDK (as PLUGIN_VERSION ".0").
-#define PLUGIN_VERSION "2.6.0"
+#define PLUGIN_VERSION "2.6.1"
 
 // ---------------------------------------------------------------------------
 // constants
@@ -1399,12 +1399,13 @@ mn::_MN_RESULT _MN_Notify(mn::code::notify msg, void* p1, void* /*p2*/) {
             Post(MN_SHOW_UI);
         }
         break;
-    case mn::code::notify::Search_Init:
+    case mn::code::notify::InitType_Search:
     case mn::code::notify::InitType_Other: {
         // 7.1+ Other-type plugins get InitType_Other with param1 = Null and
-        // need no search registration. Search-type hosts still send
-        // Search_Init with a _SEARCH_INFO pointer; keep a harmless dummy key
-        // so the host keeps the plugin alive.
+        // need no search registration. Search-type hosts (6.x / 7.0.1) send
+        // InitType_Search (5000, previously named Search_Init) with a
+        // _SEARCH_INFO pointer; keep a harmless dummy key so the host keeps
+        // the plugin alive.
         LogA("init event msg=%u param=%p", (unsigned)msg, p1);
         auto info = (mn::_SEARCH_INFO*)p1;
         if (!info) return True;

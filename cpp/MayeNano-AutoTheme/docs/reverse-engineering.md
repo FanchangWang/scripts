@@ -1,4 +1,4 @@
-# 逆向笔记（Maye Nano 7.0.1.261107 / 7.2.0.261205）
+# 逆向笔记（Maye Nano 7.0.1.261107 / 7.2.0.261205 / 7.3.0.261208）
 
 ## 目标结构
 
@@ -95,6 +95,27 @@ REA 检查新版本解包镜像：`.\theme\{}` 字符串仍只有一处引用，
 `Destroy` 额外销毁窗口、注销窗口类、释放 GDI 对象，避免 DLL 卸载后残留窗口过程。
 InputBox、菜单事件等与自动主题无关，不接入。
 
+## 7.3.0.261208 SDK 变化
+
+7.3 的 `plugin\SDK\SDK_MN.hpp` 与 7.2 相比（头文件从 585 行增至 972 行）：
+
+- `MN_SDK_VERSION` 仍为 `2`；`_PLUGIN_INFO`、`_SEARCH_INFO`、`PFN_Notify`、
+  `mn::code::type`、`mn::code::openWin` 的布局与数值均未变，旧 DLL ABI 兼容；
+- `mn::code::notify` 原有事件数值全部保留，新增 `WinMain_SetFocus = 7002` /
+  `WinMain_KillFocus = 7003`；**删除**了旧别名 `Search_Init`，只保留
+  `InitType_Search = 5000`（6.x / 7.0.1 宿主仍发送 5000）；
+- `mn::code::api` 保持既有 opcode，并新增 `MemCreate` / `MemFree` /
+  `GetHwndMain` 以及分类、项目编辑等一批 API；
+- 修复 `MENU_ITEM.fn` 指针声明（`PFN_MENU_ITEM_CALLBACK*` → `PFN_MENU_ITEM_CALLBACK`），
+  `INPUT_BOX.hwnd_parent` / `INPUT_BOXW.hwnd_parent` 由 `int` 改为 `void*`，
+  `MENU_ITEM.id` 更名为 `idMenu`；
+- 新增 `ITEM_FLAGS`、`CATE`、`mn::toPtr` / `mn::toUInt` 等类型与辅助函数。
+
+插件只受 `Search_Init` 更名影响：源码改用 `InitType_Search`（同一数值），
+其余新增能力与自动主题无关，未接入。实测 7.3 的 `GetVersion()` 返回
+`7.3.0.261208`，`LoadTheme`、`OpenWindow(Set)`、`WinMain_Show` 行为与 7.2 一致，
+因此不需要新增 `VersionAtLeast73()` 分支。
+
 ## 边框颜色（DWM）
 
 主题 JSON 里有 `win_border` 字段。软件自己的设置界面切换主题时会调用
@@ -132,6 +153,7 @@ vis   = True
 
 | 版本 | 结果 | RVA |
 |---|---|---|
+| 7.3.0.261208 | 官方 API 模式，不定位 RVA | — |
 | 7.2.0.261205 | 官方 API 模式，不定位 RVA | — |
 | 7.1.0.261127 | 官方 API 模式，不定位 RVA | — |
 | 7.0.1.261107 | 内置表命中 | `0x1819D0` |
