@@ -100,11 +100,12 @@ def ensure_ready() -> tuple[str, str, str]:
         print("注意：工作区有未提交改动，Release 会打在当前 HEAD 上：")
         print(dirty)
 
-    commit = git("rev-parse", "--short", "HEAD")
+    # gh release create --target 只认分支名或完整 SHA，短 SHA 会被 422 拒绝
+    full_commit = git("rev-parse", "HEAD")
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
     if branch != "main":
         raise SystemExit(f"当前分支是 {branch}，固定入口只从 main 发布")
-    return commit, branch, git("log", "-1", "--pretty=%s")
+    return full_commit, branch, git("log", "-1", "--pretty=%s")
 
 
 def release_exists() -> bool:
@@ -126,6 +127,7 @@ def main() -> None:
     data = DIST.read_bytes()
     sha = hashlib.sha256(data).hexdigest()
     commit, branch, subject = ensure_ready()
+    short = commit[:7]
     notes = NOTES.format(
         tag=TAG,
         repo=REPO_URL,
@@ -133,12 +135,12 @@ def main() -> None:
         src=SRC_DIR,
         kb=round(len(data) / 1024),
         sha=sha,
-        commit=f"{commit} {subject}",
+        commit=f"{short} {subject}",
         time=datetime.now().strftime("%Y-%m-%d %H:%M"),
     )
 
     print(f"附件 {ASSET_NAME}：{round(len(data) / 1024)} KB  sha256={sha[:16]}…")
-    print(f"目标提交 {branch}@{commit}，已有同名 Release：{'是' if release_exists() else '否'}")
+    print(f"目标提交 {branch}@{short}，已有同名 Release：{'是' if release_exists() else '否'}")
 
     if args.dry_run:
         print("\n--- Release 说明 ---")
