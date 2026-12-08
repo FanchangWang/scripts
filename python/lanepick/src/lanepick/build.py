@@ -15,7 +15,7 @@ from .parse import Hero, dump_heroes, load_heroes, load_voices
 
 
 def build(
-    demo: bool = False,
+    legacy: bool = False,
     per_lane: int = 8,
     size: int = 128,
     out: Path | None = None,
@@ -40,7 +40,7 @@ def build(
     covers = 0
     voiced = 0
     for lane in lanes:
-        members = lane["heroes"][:per_lane] if demo else lane["heroes"]
+        members = lane["heroes"][:per_lane] if legacy else lane["heroes"]
         items = []
         for hero in members:
             if hero.gid not in art_cache:
@@ -81,7 +81,7 @@ def build(
         print(f"[build] {lane['label']:<4} {len(items):>3} 名")
 
     payload = {
-        "demo": demo,
+        "legacy": legacy,
         "generated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "lanes": payload_lanes,
         "icons": _lane_icons(),

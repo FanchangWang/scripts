@@ -1,9 +1,9 @@
-"""把 config/lanes.json 的分路结果同步进 demo/page_data.json，并重新合成 demo/index.html。
+"""把 config/lanes.json 的分路结果同步进 page/page_data.json，并重新合成 page/index.html。
 
 数据与页面已经分离：
-- demo/page_data.json —— 英雄/分路/皮肤/图标数据（本脚本按分路配置重排）
-- demo/template.html —— 页面结构与样式
-- demo/index.html —— 由 tools/build_page.py 合成出来的成品
+- page/page_data.json —— 英雄/分路/皮肤/图标数据（本脚本按分路配置重排）
+- page/template.html —— 页面结构与样式
+- page/index.html —— 由 tools/build_page.py 合成出来的成品
 
 规则：
 - 配置里写了名字的，按配置顺序排；
@@ -11,8 +11,8 @@
 - 原本在页面里、但现在任何分路都没有的英雄，会被移出。
 
 用法：
-    .venv\\Scripts\\python.exe tools\\sync_demo_lanes.py --dry-run
-    .venv\\Scripts\\python.exe tools\\sync_demo_lanes.py
+    .venv\\Scripts\\python.exe tools\\sync_lanes.py --dry-run
+    .venv\\Scripts\\python.exe tools\\sync_lanes.py
 """
 
 from __future__ import annotations
@@ -32,14 +32,14 @@ from lanepick.parse import load_heroes  # noqa: E402
 
 from build_page import compose  # noqa: E402
 
-DEMO = ROOT / "demo"
+PAGE = ROOT / "page"
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="同步分路配置到 demo/page_data.json 并重新合成页面")
-    parser.add_argument("--data", default=str(DEMO / "page_data.json"))
-    parser.add_argument("--template", default=str(DEMO / "template.html"))
-    parser.add_argument("--out", default=str(DEMO / "index.html"))
+    parser = argparse.ArgumentParser(description="同步分路配置到 page/page_data.json 并重新合成页面")
+    parser.add_argument("--data", default=str(PAGE / "page_data.json"))
+    parser.add_argument("--template", default=str(PAGE / "template.html"))
+    parser.add_argument("--out", default=str(PAGE / "index.html"))
     parser.add_argument("--per-lane", type=int, default=0, help="每个分路最多保留几名（默认 0＝不限制，全部按配置保留）")
     parser.add_argument("--dry-run", action="store_true", help="只打印差异，不写文件")
     args = parser.parse_args()

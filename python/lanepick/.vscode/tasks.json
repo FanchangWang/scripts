@@ -3,10 +3,10 @@
   "tasks": [
     {
       "label": "lanepick: 同步分路并合成页面",
-      "detail": "config/lanes.json → demo/page_data.json → demo/index.html",
+      "detail": "config/lanes.json → page/page_data.json → page/index.html",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
-      "args": ["tools/sync_demo_lanes.py"],
+      "args": ["tools/sync_lanes.py"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": [],
       "group": { "kind": "build", "isDefault": true }
@@ -16,7 +16,7 @@
       "detail": "只打印五路重排结果，不写文件",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
-      "args": ["tools/sync_demo_lanes.py", "--dry-run"],
+      "args": ["tools/sync_lanes.py", "--dry-run"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     },
@@ -31,7 +31,7 @@
     },
     {
       "label": "lanepick: 重新合成页面（只改模板后跑这个）",
-      "detail": "demo/template.html + demo/page_data.json → demo/index.html",
+      "detail": "page/template.html + page/page_data.json → page/index.html",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
       "args": ["tools/build_page.py"],
@@ -40,7 +40,7 @@
     },
     {
       "label": "lanepick: 生成正式产物 dist/index.html",
-      "detail": "把当前 demo/index.html 用的模板与数据再输出一份到 dist/",
+      "detail": "把当前 page/index.html 用的模板与数据再输出一份到 dist/",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
       "args": ["tools/build_page.py", "--dist"],
@@ -68,7 +68,7 @@
       "detail": "起 http://127.0.0.1:8300/index.html",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
-      "args": ["-m", "http.server", "8300", "--directory", "demo"],
+      "args": ["-m", "http.server", "8300", "--directory", "page"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": [],
       "isBackground": true

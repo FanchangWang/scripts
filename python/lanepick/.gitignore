@@ -6,3 +6,6 @@ data/avatars/
 
 # 产物目录（python/.gitignore 已忽略 dist/，这里显式声明以免误提交）
 dist/
+
+# 打包 vendor.js 时才装的 node 依赖（版本见 tools/build_vendor.mjs，用它重建）
+node_modules/

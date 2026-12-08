@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070b18">
 <title>曙光英雄 · 命运召唤</title>
+<link rel="icon" type="image/png" sizes="32x32" href="__FAVICON32__">
+<link rel="apple-touch-icon" sizes="180x180" href="__FAVICON180__">
 <style>
 :root{
   --ink:#f7f1df; --muted:#9a9db6; --muted2:#69718f;
@@ -282,15 +284,8 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 }
 
 </style>
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
-  }
-}
-</script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"></script>
+<!-- 3D / 动画依赖：由 tools/build_page.py 把 page/vendor.js 内联到这里，页面不再依赖 CDN。 -->
+<script>/*__VENDOR__*/</script>
 </head>
 <body>
 <div id="sceneMount"><div id="sceneFallback"></div></div>
@@ -347,12 +342,9 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 (function(){function fallback(){const l=document.getElementById('loading');if(l){l.style.opacity='0';setTimeout(()=>l.remove(),650);}const f=document.getElementById('sceneFallback');if(f)f.style.display='block';}window.addEventListener('error',e=>{if(e.message||e.target?.tagName==='SCRIPT')fallback();},true);window.addEventListener('unhandledrejection',fallback);})();
 window.GACHA_DATA = __PAGE_DATA__;
 </script>
-<script type="module">
-import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+<script>
+const THREE = window.THREE;
+const { EffectComposer, RenderPass, UnrealBloomPass, OutputPass } = window.THREE_ADDONS;
 
 const DATA = window.GACHA_DATA;
 const $ = (s) => document.querySelector(s);

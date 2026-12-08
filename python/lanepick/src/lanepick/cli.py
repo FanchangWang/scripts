@@ -48,7 +48,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
     from .build import build
 
     build(
-        demo=args.demo,
+        legacy=args.legacy,
         per_lane=args.per_lane,
         size=args.size,
         out=Path(args.out) if args.out else None,
@@ -58,8 +58,8 @@ def _cmd_build(args: argparse.Namespace) -> int:
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
-    root = (paths.DEMO_DIR if args.demo else paths.DIST_DIR).resolve()
-    # 两个目录的成品都叫 index.html：demo 是「模板 + 数据」合成的成品，dist 是旧版构建产物
+    root = (paths.PAGE_DIR if args.page else paths.DIST_DIR).resolve()
+    # 两个目录的成品都叫 index.html：page 是「模板 + 数据」合成的预览成品，dist 是对外分发的正式产物
     index = root / "index.html"
     if not index.exists():
         print(f"[serve] 找不到 {index}，先运行 build")
@@ -90,9 +90,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_lanes.add_argument("--check", action="store_true", help="顺带检查每个分路是否够 5 名")
     p_lanes.set_defaults(func=_cmd_lanes)
 
-    p_build = sub.add_parser("build", help="构建单文件 HTML")
-    p_build.add_argument("--demo", action="store_true", help="生成 demo（每分路截取若干名）")
-    p_build.add_argument("--per-lane", type=int, default=8, help="demo 每个分路取几名")
+    p_build = sub.add_parser("build", help="构建旧版「飞星过场」页面（已停止维护，仅留入口）")
+    p_build.add_argument("--legacy", action="store_true", help="只取每个分路若干名，产物体积小一些")
+    p_build.add_argument("--per-lane", type=int, default=8, help="--legacy 时每个分路取几名")
     p_build.add_argument("--size", type=int, default=128, help="头像边长像素")
     p_build.add_argument("--out", default=None, help="输出路径")
     p_build.add_argument("--refresh", action="store_true", help="忽略头像缓存，重新下载压缩")
@@ -100,7 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_serve = sub.add_parser("serve", help="本地预览")
     p_serve.add_argument("--port", type=int, default=8800)
-    p_serve.add_argument("--demo", action="store_true", help="预览 demo 目录")
+    p_serve.add_argument("--page", action="store_true", help="预览 page/ 目录（默认预览 dist/）")
     p_serve.set_defaults(func=_cmd_serve)
     return parser
 

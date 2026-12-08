@@ -20,8 +20,8 @@
   "search.exclude": {
     "**/.venv": true,
     "**/__pycache__": true,
-    "demo/index.html": true,
-    "demo/page_data.json": true,
+    "page/index.html": true,
+    "page/page_data.json": true,
     "dist": true
   },
   "files.associations": {

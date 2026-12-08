@@ -3,8 +3,9 @@
 按「争锋 / 中路 / 赏金 / 打野 / 辅助」五路给英雄分组，抽签时先定范围，再从该路点出 5 名英雄：
 第 1 名为**本轮主将**，其余 4 名为**顺位替补**（主将不可用时依次往后取）。
 
-产物是**一个 HTML 文件**（`demo/index.html`，约 1.7 MB），双击就能用浏览器打开：
-页面结构与样式、英雄数据、分路图标全部内联，海报与登场语音走官方远程地址，所以仍需联网。
+产物是**一个 HTML 文件**（`page/index.html` / `dist/index.html`，约 2.6 MB），双击就能用浏览器打开：
+页面结构、样式、英雄数据、分路图标、Three.js / GSAP 依赖、favicon 全部内联，**不请求任何外部脚本**；
+只有英雄海报与登场语音走官方远程地址（约 300 张图 + 语音），这部分需要联网。
 
 ## 当前数据
 
@@ -26,20 +27,20 @@
 ## 快速开始
 
 ```bash
-uv sync                                        # 建 .venv 并装依赖（Pillow）
-uv run lanepick fetch                          # 拉官方数据：data/raw.json + data/champions.json
-python tools/build_page_data.py --compose       # 生成 demo/page_data.json 并合成 demo/index.html
-uv run lanepick serve --demo --port 8300       # 预览 http://127.0.0.1:8300/index.html
-python tools/build_page.py --dist               # 对外分发的正式产物 dist/index.html
+uv sync                                         # 建 .venv 并装依赖（Pillow）
+uv run lanepick fetch                           # 拉官方数据：data/raw.json + data/champions.json
+python tools/build_page_data.py --compose        # 生成 page/page_data.json 并合成 page/index.html
+uv run lanepick serve --page --port 8300         # 预览 http://127.0.0.1:8300/index.html
+python tools/build_page.py --dist                # 对外分发的正式产物 dist/index.html
 ```
 
 只改分路（最常用）：
 
 ```bash
 # 1. 编辑 config/lanes.json
-uv run lanepick lanes --check                  # 核对五路名单、与官方 route 的差异
-python tools/sync_demo_lanes.py --dry-run       # 预览会怎么重排
-python tools/sync_demo_lanes.py                 # 写回数据并重新合成页面
+uv run lanepick lanes --check           # 核对五路名单、与官方 route 的差异
+python tools/sync_lanes.py --dry-run     # 预览会怎么重排
+python tools/sync_lanes.py               # 写回数据并重新合成 page/index.html
 ```
 
 ## 目录
@@ -47,13 +48,16 @@ python tools/sync_demo_lanes.py                 # 写回数据并重新合成页
 | 路径 | 说明 |
 | --- | --- |
 | `config/lanes.json` | **手动维护的分路名单，唯一分路依据**（写什么就是什么，顺序即抽卡池顺序） |
-| `demo/template.html` | **页面骨架**：结构 / 样式 / 交互，数据位置留 `__PAGE_DATA__` 占位（改页面只改这里） |
-| `demo/page_data.json` | **页面数据**：五路英雄、皮肤、图标、语音地址（生成物，可读可手改） |
-| `demo/index.html` | **预览成品**，模板＋数据合成而来，直接双击预览（勿手改） |
-| `dist/index.html` | **对外分发的正式产物**，与 `demo/index.html` 同一套模板与数据，`build_page.py --dist` 生成（git 忽略） |
+| `page/template.html` | **页面骨架**：结构 / 样式 / 交互，数据位置留 `__PAGE_DATA__` 占位（改页面只改这里） |
+| `page/page_data.json` | **页面数据**：五路英雄、皮肤、图标、语音地址（生成物，可读可手改） |
+| `page/vendor.js` | Three.js 0.187 + postprocessing + GSAP 3.15 的打包结果（IIFE，挂在 `window` 上），构建时内联 |
+| `page/icon-32.png` / `icon-180.png` | favicon 与 apple-touch-icon 源图，构建时转 base64 内联 |
+| `page/index.html` | **预览成品**，模板＋数据合成而来，直接双击预览（勿手改） |
+| `dist/index.html` | **对外分发的正式产物**，`build_page.py --dist` 生成（git 忽略，可随时重建） |
 | `tools/build_page_data.py` | 源数据 ＋ 分路配置 → `page_data.json`（补拉立绘、压 WebP、内联语音），`--compose` 顺带合成 |
-| `tools/build_page.py` | `template.html` ＋ `page_data.json` → `index.html`，`--check` 只校验 |
-| `tools/sync_demo_lanes.py` | 按 `config/lanes.json` 重排 `page_data.json` 再合成页面，`--dry-run` 只打印 |
+| `tools/build_page.py` | `template.html` ＋ `page_data.json` ＋ `vendor.js` ＋ 图标 → `index.html`，`--check` 只校验 |
+| `tools/build_vendor.mjs` | 升级 three / gsap 时重打 `page/vendor.js`（esbuild，需临时装 node 依赖） |
+| `tools/sync_lanes.py` | 按 `config/lanes.json` 重排 `page_data.json` 再合成页面，`--dry-run` 只打印 |
 | `src/lanepick/fetch.py` | 下载接口原文到 `data/raw.json`、`data/champions.json`（均 git 忽略） |
 | `src/lanepick/parse.py` | 解析两跳引用结构，规范化成 `Hero`；`load_voices` 取登场语音 |
 | `src/lanepick/lanes.py` | 分路配置读取（配置优先＋官方 route 兜底）、种子生成、`audit()` 校验 |
@@ -62,8 +66,8 @@ python tools/sync_demo_lanes.py                 # 写回数据并重新合成页
 | `src/lanepick/cli.py` | 命令行：`fetch` / `config` / `lanes` / `build` / `serve` |
 | `.vscode/` | 本项目的任务、调试、解释器配置（见下文「VSCode」） |
 
-`demo/` 不是花架子，它是**页面源码目录**，只有三个文件：模板（改样式交互）、数据（改英雄/皮肤）、预览成品（合成结果）。
-早期自研的「飞星过场」版只剩代码入口（`lanepick build`，产物落到 `dist/index-legacy.html`），页面文件与配图已经清理，不再占用目录。
+`page/` 是**页面源码目录**，不是纯产物区：模板（改样式交互）、数据（改英雄/皮肤）、依赖包、图标、预览成品都在这里。
+早期自研的「飞星过场」版只剩代码入口（`lanepick build`，产物落到 `dist/index-legacy.html`），页面文件与配图已经清理。
 
 ## 配置说明
 
@@ -89,16 +93,20 @@ python tools/sync_demo_lanes.py                 # 写回数据并重新合成页
 
 ```
 data/raw.json ─┐
-data/champions.json ─┼─→ tools/build_page_data.py ─→ demo/page_data.json ─┐
-config/lanes.json ─┘     （补拉立绘 / 内联语音）                            ├─→ tools/build_page.py ─→ demo/index.html
-                                                        demo/template.html ─┘
+data/champions.json ─┼─→ tools/build_page_data.py ─→ page/page_data.json ─┐
+config/lanes.json ─┘     （补拉立绘 / 内联语音）                            │
+                                                            page/vendor.js ─┼─→ tools/build_page.py ─→ page/index.html
+                                                          page/icon-*.png ─┤                            └→ dist/index.html
+                                                          page/template.html ┘
 ```
 
-- 改**分路归属** → 编辑 `config/lanes.json` → `sync_demo_lanes.py`（只更新 `demo/index.html`）。
-- 改**样式 / 结构 / 交互** → 编辑 `demo/template.html`（保留 `window.GACHA_DATA = __PAGE_DATA__;` 占位）→ `build_page.py`。
+- 改**分路归属** → 编辑 `config/lanes.json` → `sync_lanes.py`（只更新 `page/index.html`）。
+- 改**样式 / 结构 / 交互** → 编辑 `page/template.html`（保留 `__PAGE_DATA__`、`/*__VENDOR__*/`、`__FAVICON32__`、`__FAVICON180__` 四个占位）→ `build_page.py`。
 - 改**英雄 / 皮肤 / 素材** → `uv run lanepick fetch` 后 `build_page_data.py --compose`；只想微调可手改 `page_data.json` 再 `build_page.py`。
-- 合成加 `--check` 只校验不落盘（会打印五路人数、总人次、去重人数、图标是否缺失）。
-- **要对外发的那份**：确认预览没问题后跑 `python tools/build_page.py --dist`，输出 `dist/index.html`。它和预览页内容一致，同样是单文件、双击即用。
+- 换 **favicon** → 替换 `page/icon-32.png` / `icon-180.png`（同图两尺寸）→ `build_page.py`。
+- 升级 **Three.js / GSAP** → 改 `tools/build_vendor.mjs` 里的版本号，按文件头注释重打包 `page/vendor.js`。
+- 合成加 `--check` 只校验不落盘（会打印五路人数、总人次、去重人数、依赖与图标是否就位）。
+- **要对外发的那份**：确认预览没问题后跑 `python tools/build_page.py --dist`，输出 `dist/index.html`，内容与预览页一致。
 - **不要直接改 `index.html`**：它每次合成都被覆盖。
 
 ## 页面玩法
@@ -120,6 +128,8 @@ config/lanes.json ─┘     （补拉立绘 / 内联语音）                  
 
 **背景**：整幅海报做背景，按窗口比例在 `100% auto` 与 `auto 100%` 之间自动切换（`fitPoster()`），方形或极端比例窗口也不会出现黑边；海报加载失败依次退到立绘、头像。
 
+**首屏遮罩**：`正在凝聚星辉` 是等 3D 场景初始化的过渡层。依赖已内联，正常情况下几十毫秒就淡出；若 WebGL 不可用，遮罩会被移除、切到静态底图并提示检查图形加速。
+
 ## 数据来源
 
 `https://www.vs.cn/cloudplt/api/space-wiki/wiki/client/scene/6/10?sname=officialWebsitePC&gameId=100016`
@@ -129,11 +139,12 @@ config/lanes.json ─┘     （补拉立绘 / 内联语音）                  
 头像取 `head`（170×170 PNG），皮肤海报 `skin[].img` 尺寸极大，不内联，直接引用远程地址。
 
 登场语音来自 `category/4/14`（按 `ghid` 与主表对齐，`h_a` 里的「登场」条目），由 `build_page_data.py` 按 `gid` 合并进 `page_data.json`。
+站点图标取自官网 `picture/55df56f13902b194_90866_512x512.png`，缩放成 32 / 180 两种尺寸入库。
 
 ## 忽略与提交
 
-`demo/index.html`、`demo/page_data.json` 是生成物但**入库**：别人 clone 下来不用联网抓图就能直接看页面。
-不入库的只有原始数据与缓存，避免仓库膨胀：
+`page/index.html`、`page/page_data.json`、`page/vendor.js` 都是生成物但**入库**：clone 下来不用联网抓图、不用装 node 就能直接打开页面。
+不入库的是原始数据、缓存和对外产物：
 
 | 路径 | 原因 |
 | --- | --- |
@@ -141,7 +152,8 @@ config/lanes.json ─┘     （补拉立绘 / 内联语音）                  
 | `data/champions.json` | 语音分类原始接口（2.2 MB），同样可重建 |
 | `data/heroes.json` | 解析中间产物 |
 | `data/avatars/` | 立绘压缩缓存（约 1.1 MB，143 个文件） |
-| `.venv/` `__pycache__/` `dist/` | 环境、字节码、对外产物目录（`dist/index.html` 由 `--dist` 生成，随时可重建） |
+| `node_modules/` | 只在重打 `vendor.js` 时临时安装（esbuild / three / gsap） |
+| `.venv/` `__pycache__/` `dist/` | 环境、字节码、对外产物目录（`dist/index.html` 由 `--dist` 生成） |
 
 换机器复现：
 
@@ -160,14 +172,14 @@ python tools/build_page_data.py --compose
 
 | 任务 | 作用 |
 | --- | --- |
-| lanepick: 同步分路并合成页面 | `sync_demo_lanes.py`，日常改分路用 |
+| lanepick: 同步分路并合成页面 | `sync_lanes.py`，日常改分路用 |
 | lanepick: 预览同步结果（dry-run） | 只看重排结果，不写文件 |
 | lanepick: 从源数据全量重建页面 | `build_page_data.py --compose` |
 | lanepick: 重新合成页面 | `build_page.py`，只改模板时用 |
 | lanepick: 生成正式产物 dist/index.html | `build_page.py --dist`，对外分发前跑一次 |
 | lanepick: 校验页面数据 | `build_page.py --check` |
 | lanepick: 核对五路名单 | `lanepick lanes --check` |
-| lanepick: 本地预览（8300） | 静态服务 `demo/`，访问 `/index.html` |
+| lanepick: 本地预览（8300） | 静态服务 `page/`，访问 `/index.html` |
 
 - `launch.json`：F5 可选「预览 index.html（8300）」或直接调试三个生成脚本。
 - `extensions.json`：推荐 Python / debugpy / Ruff / EditorConfig。
@@ -177,5 +189,6 @@ python tools/build_page_data.py --compose
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-08 | 页面拆成「模板＋数据」并用脚本合成；分路改为配置驱动（配置优先＋官方兜底）；数据补到全量 103 位英雄 / 140 人次；语音改为常驻 audio 静音预热；补 README 与 VSCode 配置 |
-| 2026-12-08 | 生成物统一命名 `index.html`；`--dist` 输出对外分发的 `dist/index.html`；旧版「飞星过场」改名 `index-legacy.html` 仅本地留档 |
-| 2026-12-08 | 整理 `demo/`：清掉旧版产物与无用配图，只留模板 / 数据 / 预览成品三件；旧版构建产物改落 `dist/index-legacy.html` |
+| 2026-12-08 | 生成物统一命名 `index.html`；`--dist` 输出对外分发的 `dist/index.html` |
+| 2026-12-08 | 整理页面目录：清掉旧版产物与无用配图，只留模板 / 数据 / 预览成品 |
+| 2026-12-08 | `demo/` 改名 `page/`；Three.js / GSAP / 图标全部内联，成品不再请求 CDN；新增站点图标与 `tools/build_vendor.mjs` |

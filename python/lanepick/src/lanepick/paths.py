@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config"
 DATA_DIR = ROOT / "data"
 DIST_DIR = ROOT / "dist"
-DEMO_DIR = ROOT / "demo"
+PAGE_DIR = ROOT / "page"
 AVATAR_DIR = DATA_DIR / "avatars"
 
 RAW_JSON = DATA_DIR / "raw.json"

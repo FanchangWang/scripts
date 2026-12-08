@@ -1,4 +1,4 @@
-"""从 data/heroes.json + config/lanes.json 生成 demo/page_data.json。
+"""从 data/heroes.json + config/lanes.json 生成 page/page_data.json。
 
 这是「动态填充」的数据端：分路归属来自配置文件，英雄素材来自 heroes.json，
 图片按 heroes.json 里的官方地址下载、压成 WebP 后内联（缓存放在 data/avatars）。
@@ -94,11 +94,11 @@ def hero_item(hero, fetch: bool = True, refresh: bool = False) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="生成 demo/page_data.json")
-    parser.add_argument("--out", default=str(paths.DEMO_DIR / "page_data.json"))
+    parser = argparse.ArgumentParser(description="生成 page/page_data.json")
+    parser.add_argument("--out", default=str(paths.PAGE_DIR / "page_data.json"))
     parser.add_argument("--no-fetch", action="store_true", help="只用本地缓存，不联网下载")
     parser.add_argument("--refresh", action="store_true", help="忽略缓存重新下载")
-    parser.add_argument("--compose", action="store_true", help="生成后顺手合成 demo/index.html")
+    parser.add_argument("--compose", action="store_true", help="生成后顺手合成 page/index.html")
     args = parser.parse_args()
 
     heroes = load_heroes(paths.RAW_JSON)
@@ -129,7 +129,7 @@ def main() -> int:
         )
 
     payload = {
-        "demo": True,
+        "page": True,
         "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "lanes": payload_lanes,
         "icons": lane_icons(),
@@ -147,7 +147,7 @@ def main() -> int:
     print(f"[data] 已写入 {out}（{out.stat().st_size/1024:.0f} KB）")
 
     if args.compose:
-        compose(paths.DEMO_DIR / "template.html", out, paths.DEMO_DIR / "index.html")
+        compose(paths.PAGE_DIR / "template.html", out, paths.PAGE_DIR / "index.html")
     return 0
 
 
