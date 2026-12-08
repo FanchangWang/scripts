@@ -58,13 +58,12 @@ python tools/sync_demo_lanes.py                 # 写回数据并重新合成页
 | `src/lanepick/parse.py` | 解析两跳引用结构，规范化成 `Hero`；`load_voices` 取登场语音 |
 | `src/lanepick/lanes.py` | 分路配置读取（配置优先＋官方 route 兜底）、种子生成、`audit()` 校验 |
 | `src/lanepick/imageops.py` | 立绘 / 头像下载、裁方、压 WebP、base64 内联（缓存在 `data/avatars/`） |
-| `src/lanepick/build.py` | 旧版「飞星过场」单文件构建（`lanepick build`，产物 `index-legacy.html`） |
-| `src/lanepick/templates/page.html` | 旧版模板，仅 `lanepick build` 使用，与现在的页面无关 |
+| `src/lanepick/build.py` ＋ `templates/page.html` | 旧版「飞星过场」构建（`lanepick build`，产物 `dist/index-legacy.html`），与现在的页面无关，仅留代码 |
 | `src/lanepick/cli.py` | 命令行：`fetch` / `config` / `lanes` / `build` / `serve` |
 | `.vscode/` | 本项目的任务、调试、解释器配置（见下文「VSCode」） |
-| `dist/index.html` | 旧版正式产物（git 忽略） |
 
-`demo/index-legacy.html` 是早期自研「飞星过场」版的产物，已停止维护，留着只为对比；当前产品是 `demo/index.html`。
+`demo/` 不是花架子，它是**页面源码目录**，只有三个文件：模板（改样式交互）、数据（改英雄/皮肤）、预览成品（合成结果）。
+早期自研的「飞星过场」版只剩代码入口（`lanepick build`，产物落到 `dist/index-legacy.html`），页面文件与配图已经清理，不再占用目录。
 
 ## 配置说明
 
@@ -142,8 +141,7 @@ config/lanes.json ─┘     （补拉立绘 / 内联语音）                  
 | `data/champions.json` | 语音分类原始接口（2.2 MB），同样可重建 |
 | `data/heroes.json` | 解析中间产物 |
 | `data/avatars/` | 立绘压缩缓存（约 1.1 MB，143 个文件） |
-| `demo/index-legacy.html`、`demo/*.png` | 旧版「飞星过场」产物与其配图，已停止维护，仅本地留档 |
-| `.venv/` `__pycache__/` `dist/` | 环境、字节码、旧版产物 |
+| `.venv/` `__pycache__/` `dist/` | 环境、字节码、对外产物目录（`dist/index.html` 由 `--dist` 生成，随时可重建） |
 
 换机器复现：
 
@@ -180,3 +178,4 @@ python tools/build_page_data.py --compose
 | --- | --- |
 | 2026-12-08 | 页面拆成「模板＋数据」并用脚本合成；分路改为配置驱动（配置优先＋官方兜底）；数据补到全量 103 位英雄 / 140 人次；语音改为常驻 audio 静音预热；补 README 与 VSCode 配置 |
 | 2026-12-08 | 生成物统一命名 `index.html`；`--dist` 输出对外分发的 `dist/index.html`；旧版「飞星过场」改名 `index-legacy.html` 仅本地留档 |
+| 2026-12-08 | 整理 `demo/`：清掉旧版产物与无用配图，只留模板 / 数据 / 预览成品三件；旧版构建产物改落 `dist/index-legacy.html` |

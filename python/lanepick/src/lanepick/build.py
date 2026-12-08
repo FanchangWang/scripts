@@ -95,9 +95,9 @@ def build(
     html = html.replace("__TEXTURE__", _texture_uri())
     html = html.replace("__DATA__", json.dumps(payload, ensure_ascii=False))
 
-    target = out or (paths.DEMO_DIR / "index-legacy.html" if demo else paths.DIST_DIR / "index-legacy.html")
+    target = out or paths.DIST_DIR / "index-legacy.html"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(html, encoding="utf-8")
+    target.write_text(html, encoding="utf-8", newline="\n")
 
     kb = target.stat().st_size / 1024
     print(

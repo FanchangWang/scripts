@@ -4,9 +4,5 @@ data/champions.json
 data/heroes.json
 data/avatars/
 
-# 旧版「飞星过场」产物（lanepick build --demo 生成，已停止维护，仅本地留档）
-demo/index-legacy.html
-demo/*.png
-
-# 旧版构建产物（python/.gitignore 已忽略 dist/，这里显式声明以免误提交）
+# 产物目录（python/.gitignore 已忽略 dist/，这里显式声明以免误提交）
 dist/
