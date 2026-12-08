@@ -39,6 +39,15 @@
       "problemMatcher": []
     },
     {
+      "label": "lanepick: 生成正式产物 dist/index.html",
+      "detail": "把当前 demo/index.html 用的模板与数据再输出一份到 dist/",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["tools/build_page.py", "--dist"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
       "label": "lanepick: 校验页面数据（不写文件）",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",

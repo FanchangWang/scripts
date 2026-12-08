@@ -58,10 +58,12 @@ def main() -> int:
     parser.add_argument("--template", default=str(DEMO / "template.html"))
     parser.add_argument("--data", default=str(DEMO / "page_data.json"))
     parser.add_argument("--out", default=str(DEMO / "index.html"))
+    parser.add_argument("--dist", action="store_true", help="输出到 dist/index.html（对外分发的正式产物）")
     parser.add_argument("--check", action="store_true", help="只校验不写文件")
     args = parser.parse_args()
 
-    compose(Path(args.template), Path(args.data), Path(args.out), dry_run=args.check)
+    out = ROOT / "dist" / "index.html" if args.dist else Path(args.out)
+    compose(Path(args.template), Path(args.data), out, dry_run=args.check)
     return 0
 
 
