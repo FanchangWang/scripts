@@ -20,7 +20,7 @@
   "search.exclude": {
     "**/.venv": true,
     "**/__pycache__": true,
-    "demo/test.html": true,
+    "demo/index.html": true,
     "demo/page_data.json": true,
     "dist": true
   },

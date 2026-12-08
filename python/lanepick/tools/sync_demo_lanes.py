@@ -1,9 +1,9 @@
-"""把 config/lanes.json 的分路结果同步进 demo/page_data.json，并重新合成 demo/test.html。
+"""把 config/lanes.json 的分路结果同步进 demo/page_data.json，并重新合成 demo/index.html。
 
 数据与页面已经分离：
 - demo/page_data.json —— 英雄/分路/皮肤/图标数据（本脚本按分路配置重排）
 - demo/template.html —— 页面结构与样式
-- demo/test.html —— 由 tools/build_page.py 合成出来的成品
+- demo/index.html —— 由 tools/build_page.py 合成出来的成品
 
 规则：
 - 配置里写了名字的，按配置顺序排；
@@ -39,7 +39,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="同步分路配置到 demo/page_data.json 并重新合成页面")
     parser.add_argument("--data", default=str(DEMO / "page_data.json"))
     parser.add_argument("--template", default=str(DEMO / "template.html"))
-    parser.add_argument("--out", default=str(DEMO / "test.html"))
+    parser.add_argument("--out", default=str(DEMO / "index.html"))
     parser.add_argument("--per-lane", type=int, default=0, help="每个分路最多保留几名（默认 0＝不限制，全部按配置保留）")
     parser.add_argument("--dry-run", action="store_true", help="只打印差异，不写文件")
     args = parser.parse_args()

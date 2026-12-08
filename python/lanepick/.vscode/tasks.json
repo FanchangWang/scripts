@@ -3,7 +3,7 @@
   "tasks": [
     {
       "label": "lanepick: 同步分路并合成页面",
-      "detail": "config/lanes.json → demo/page_data.json → demo/test.html",
+      "detail": "config/lanes.json → demo/page_data.json → demo/index.html",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
       "args": ["tools/sync_demo_lanes.py"],
@@ -22,7 +22,7 @@
     },
     {
       "label": "lanepick: 从源数据全量重建页面",
-      "detail": "heroes.json + lanes.json → page_data.json → test.html",
+      "detail": "heroes.json + lanes.json → page_data.json → index.html",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
       "args": ["tools/build_page_data.py", "--compose"],
@@ -31,7 +31,7 @@
     },
     {
       "label": "lanepick: 重新合成页面（只改模板后跑这个）",
-      "detail": "demo/template.html + demo/page_data.json → demo/test.html",
+      "detail": "demo/template.html + demo/page_data.json → demo/index.html",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
       "args": ["tools/build_page.py"],
@@ -56,7 +56,7 @@
     },
     {
       "label": "lanepick: 本地预览（8300）",
-      "detail": "起 http://127.0.0.1:8300/test.html",
+      "detail": "起 http://127.0.0.1:8300/index.html",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
       "args": ["-m", "http.server", "8300", "--directory", "demo"],

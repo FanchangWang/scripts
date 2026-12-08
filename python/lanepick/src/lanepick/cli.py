@@ -59,8 +59,8 @@ def _cmd_build(args: argparse.Namespace) -> int:
 
 def _cmd_serve(args: argparse.Namespace) -> int:
     root = (paths.DEMO_DIR if args.demo else paths.DIST_DIR).resolve()
-    # demo 目录的成品是 test.html（模板 + 数据合成），dist 才是 index.html
-    index = root / ("test.html" if args.demo else "index.html")
+    # 两个目录的成品都叫 index.html：demo 是「模板 + 数据」合成的成品，dist 是旧版构建产物
+    index = root / "index.html"
     if not index.exists():
         print(f"[serve] 找不到 {index}，先运行 build")
         return 1

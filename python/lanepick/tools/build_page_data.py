@@ -98,7 +98,7 @@ def main() -> int:
     parser.add_argument("--out", default=str(paths.DEMO_DIR / "page_data.json"))
     parser.add_argument("--no-fetch", action="store_true", help="只用本地缓存，不联网下载")
     parser.add_argument("--refresh", action="store_true", help="忽略缓存重新下载")
-    parser.add_argument("--compose", action="store_true", help="生成后顺手合成 demo/test.html")
+    parser.add_argument("--compose", action="store_true", help="生成后顺手合成 demo/index.html")
     args = parser.parse_args()
 
     heroes = load_heroes(paths.RAW_JSON)
@@ -147,7 +147,7 @@ def main() -> int:
     print(f"[data] 已写入 {out}（{out.stat().st_size/1024:.0f} KB）")
 
     if args.compose:
-        compose(paths.DEMO_DIR / "template.html", out, paths.DEMO_DIR / "test.html")
+        compose(paths.DEMO_DIR / "template.html", out, paths.DEMO_DIR / "index.html")
     return 0
 
 

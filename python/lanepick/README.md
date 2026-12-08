@@ -3,7 +3,7 @@
 按「争锋 / 中路 / 赏金 / 打野 / 辅助」五路给英雄分组，抽签时先定范围，再从该路点出 5 名英雄：
 第 1 名为**本轮主将**，其余 4 名为**顺位替补**（主将不可用时依次往后取）。
 
-产物是**一个 HTML 文件**（`demo/test.html`，约 1.7 MB），双击就能用浏览器打开：
+产物是**一个 HTML 文件**（`demo/index.html`，约 1.7 MB），双击就能用浏览器打开：
 页面结构与样式、英雄数据、分路图标全部内联，海报与登场语音走官方远程地址，所以仍需联网。
 
 ## 当前数据
@@ -28,8 +28,8 @@
 ```bash
 uv sync                                        # 建 .venv 并装依赖（Pillow）
 uv run lanepick fetch                          # 拉官方数据：data/raw.json + data/champions.json
-python tools/build_page_data.py --compose       # 生成 demo/page_data.json 并合成 demo/test.html
-uv run lanepick serve --demo --port 8300       # 预览 http://127.0.0.1:8300/test.html
+python tools/build_page_data.py --compose       # 生成 demo/page_data.json 并合成 demo/index.html
+uv run lanepick serve --demo --port 8300       # 预览 http://127.0.0.1:8300/index.html
 ```
 
 只改分路（最常用）：
@@ -48,21 +48,21 @@ python tools/sync_demo_lanes.py                 # 写回数据并重新合成页
 | `config/lanes.json` | **手动维护的分路名单，唯一分路依据**（写什么就是什么，顺序即抽卡池顺序） |
 | `demo/template.html` | **页面骨架**：结构 / 样式 / 交互，数据位置留 `__PAGE_DATA__` 占位（改页面只改这里） |
 | `demo/page_data.json` | **页面数据**：五路英雄、皮肤、图标、语音地址（生成物，可读可手改） |
-| `demo/test.html` | **成品**，模板＋数据合成而来，直接双击预览（勿手改） |
+| `demo/index.html` | **成品**，模板＋数据合成而来，直接双击预览（勿手改） |
 | `tools/build_page_data.py` | 源数据 ＋ 分路配置 → `page_data.json`（补拉立绘、压 WebP、内联语音），`--compose` 顺带合成 |
-| `tools/build_page.py` | `template.html` ＋ `page_data.json` → `test.html`，`--check` 只校验 |
+| `tools/build_page.py` | `template.html` ＋ `page_data.json` → `index.html`，`--check` 只校验 |
 | `tools/sync_demo_lanes.py` | 按 `config/lanes.json` 重排 `page_data.json` 再合成页面，`--dry-run` 只打印 |
 | `src/lanepick/fetch.py` | 下载接口原文到 `data/raw.json`、`data/champions.json`（均 git 忽略） |
 | `src/lanepick/parse.py` | 解析两跳引用结构，规范化成 `Hero`；`load_voices` 取登场语音 |
 | `src/lanepick/lanes.py` | 分路配置读取（配置优先＋官方 route 兜底）、种子生成、`audit()` 校验 |
 | `src/lanepick/imageops.py` | 立绘 / 头像下载、裁方、压 WebP、base64 内联（缓存在 `data/avatars/`） |
-| `src/lanepick/build.py` | 旧版「飞星过场」单文件构建（`lanepick build`，产物 `demo/index.html`） |
+| `src/lanepick/build.py` | 旧版「飞星过场」单文件构建（`lanepick build`，产物 `demo/index-legacy.html`） |
 | `src/lanepick/templates/page.html` | 旧版模板，仅 `lanepick build` 使用，与现在的页面无关 |
 | `src/lanepick/cli.py` | 命令行：`fetch` / `config` / `lanes` / `build` / `serve` |
 | `.vscode/` | 本项目的任务、调试、解释器配置（见下文「VSCode」） |
 | `dist/index.html` | 旧版正式产物（git 忽略） |
 
-`demo/index.html` 是早期自研「飞星过场」版的产物，已停止维护，留着只为对比；当前产品是 `demo/test.html`。
+`demo/index-legacy.html` 是早期自研「飞星过场」版的产物，已停止维护，留着只为对比；当前产品是 `demo/index.html`。
 
 ## 配置说明
 
@@ -89,7 +89,7 @@ python tools/sync_demo_lanes.py                 # 写回数据并重新合成页
 ```
 data/raw.json ─┐
 data/champions.json ─┼─→ tools/build_page_data.py ─→ demo/page_data.json ─┐
-config/lanes.json ─┘     （补拉立绘 / 内联语音）                            ├─→ tools/build_page.py ─→ demo/test.html
+config/lanes.json ─┘     （补拉立绘 / 内联语音）                            ├─→ tools/build_page.py ─→ demo/index.html
                                                         demo/template.html ─┘
 ```
 
@@ -97,7 +97,7 @@ config/lanes.json ─┘     （补拉立绘 / 内联语音）                  
 - 改**样式 / 结构 / 交互** → 编辑 `demo/template.html`（保留 `window.GACHA_DATA = __PAGE_DATA__;` 占位）→ `build_page.py`。
 - 改**英雄 / 皮肤 / 素材** → `uv run lanepick fetch` 后 `build_page_data.py --compose`；只想微调可手改 `page_data.json` 再 `build_page.py`。
 - 合成加 `--check` 只校验不落盘（会打印五路人数、总人次、去重人数、图标是否缺失）。
-- **不要直接改 `test.html`**：它每次合成都被覆盖。
+- **不要直接改 `index.html`**：它每次合成都被覆盖。
 
 ## 页面玩法
 
@@ -130,7 +130,7 @@ config/lanes.json ─┘     （补拉立绘 / 内联语音）                  
 
 ## 忽略与提交
 
-`demo/test.html`、`demo/page_data.json` 是生成物但**入库**：别人 clone 下来不用联网抓图就能直接看页面。
+`demo/index.html`、`demo/page_data.json` 是生成物但**入库**：别人 clone 下来不用联网抓图就能直接看页面。
 不入库的只有原始数据与缓存，避免仓库膨胀：
 
 | 路径 | 原因 |
@@ -139,7 +139,7 @@ config/lanes.json ─┘     （补拉立绘 / 内联语音）                  
 | `data/champions.json` | 语音分类原始接口（2.2 MB），同样可重建 |
 | `data/heroes.json` | 解析中间产物 |
 | `data/avatars/` | 立绘压缩缓存（约 1.1 MB，143 个文件） |
-| `demo/index.html`、`demo/*.png` | 旧版「飞星过场」产物与其配图，已停止维护，仅本地留档 |
+| `demo/index-legacy.html`、`demo/*.png` | 旧版「飞星过场」产物与其配图，已停止维护，仅本地留档 |
 | `.venv/` `__pycache__/` `dist/` | 环境、字节码、旧版产物 |
 
 换机器复现：
@@ -154,7 +154,7 @@ python tools/build_page_data.py --compose
 
 用 `scripts.code-workspace` 打开仓库时，本目录已注册为独立根目录，并登记到 `python-envs`（venv + uv）。
 
-- `settings.json`：解释器指向 `.venv/Scripts/python.exe`，`src` 与 `tools` 加入分析路径，统一 LF / UTF-8 / 末尾空行；搜索里排除 `.venv`、`test.html`、`page_data.json`。
+- `settings.json`：解释器指向 `.venv/Scripts/python.exe`，`src` 与 `tools` 加入分析路径，统一 LF / UTF-8 / 末尾空行；搜索里排除 `.venv`、`index.html`、`page_data.json`。
 - `tasks.json`（`Ctrl+Shift+B` 默认任务＝「同步分路并合成页面」）：
 
 | 任务 | 作用 |
@@ -165,9 +165,9 @@ python tools/build_page_data.py --compose
 | lanepick: 重新合成页面 | `build_page.py`，只改模板时用 |
 | lanepick: 校验页面数据 | `build_page.py --check` |
 | lanepick: 核对五路名单 | `lanepick lanes --check` |
-| lanepick: 本地预览（8300） | 静态服务 `demo/`，访问 `/test.html` |
+| lanepick: 本地预览（8300） | 静态服务 `demo/`，访问 `/index.html` |
 
-- `launch.json`：F5 可选「预览 test.html（8300）」或直接调试三个生成脚本。
+- `launch.json`：F5 可选「预览 index.html（8300）」或直接调试三个生成脚本。
 - `extensions.json`：推荐 Python / debugpy / Ruff / EditorConfig。
 
 ## 修订记录

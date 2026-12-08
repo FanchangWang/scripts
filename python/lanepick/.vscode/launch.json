@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "lanepick: 预览 test.html（8300）",
+      "name": "lanepick: 预览 index.html（8300）",
       "type": "debugpy",
       "request": "launch",
       "module": "lanepick.cli",
@@ -35,7 +35,7 @@
       "justMyCode": true
     },
     {
-      "name": "lanepick: 合成 test.html",
+      "name": "lanepick: 合成 index.html",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/tools/build_page.py",

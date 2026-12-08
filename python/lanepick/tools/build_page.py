@@ -1,4 +1,4 @@
-"""把 demo/template.html + demo/page_data.json 合成为一个可直接打开的 demo/test.html。
+"""把 demo/template.html + demo/page_data.json 合成为一个可直接打开的 demo/index.html。
 
 页面结构在 template.html 里改，英雄/分路/皮肤数据在 page_data.json 里改，
 两者都不需要手工维护那一整行超长 JSON；每次改完跑一次本脚本即可。
@@ -54,10 +54,10 @@ def compose(template_path: Path, data_path: Path, out_path: Path, dry_run: bool 
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="合成 demo/test.html")
+    parser = argparse.ArgumentParser(description="合成 demo/index.html")
     parser.add_argument("--template", default=str(DEMO / "template.html"))
     parser.add_argument("--data", default=str(DEMO / "page_data.json"))
-    parser.add_argument("--out", default=str(DEMO / "test.html"))
+    parser.add_argument("--out", default=str(DEMO / "index.html"))
     parser.add_argument("--check", action="store_true", help="只校验不写文件")
     args = parser.parse_args()
 
