@@ -1,0 +1,177 @@
+# lanepick · 曙光英雄 分路点将
+
+按「争锋 / 中路 / 赏金 / 打野 / 辅助」五路给英雄分组，抽签时先定范围，再从该路点出 5 名英雄：
+第 1 名为**本轮主将**，其余 4 名为**顺位替补**（主将不可用时依次往后取）。
+
+产物是**一个 HTML 文件**（`demo/test.html`，约 1.7 MB），双击就能用浏览器打开：
+页面结构与样式、英雄数据、分路图标全部内联，海报与登场语音走官方远程地址，所以仍需联网。
+
+## 当前数据
+
+| 分路 | 人数 |
+| --- | --- |
+| 争锋 | 34 |
+| 中路 | 38 |
+| 赏金 | 23 |
+| 打野 | 25 |
+| 辅助 | 20 |
+
+合计 **140 人次 / 103 位英雄**（一人可占多路，所以人次大于人数）。首页显示的「已连接 5 条命途 · N 位英雄」按英雄名去重计数，不会把跨路重复算成人头。
+
+两处数据侧缺口（源头没有素材，页面自动降级，不影响使用）：
+
+- 6 位英雄没有登场语音：孙悟空、梅林、岚、白泽、忘川、敖璃 —— 结果页隐藏喇叭按钮。
+- 图坦卡蒙没有大图 `cover`，只有 128px 头像 —— 走立绘兜底，放大后偏糊。
+
+## 快速开始
+
+```bash
+uv sync                                        # 建 .venv 并装依赖（Pillow）
+uv run lanepick fetch                          # 拉官方数据：data/raw.json + data/champions.json
+python tools/build_page_data.py --compose       # 生成 demo/page_data.json 并合成 demo/test.html
+uv run lanepick serve --demo --port 8300       # 预览 http://127.0.0.1:8300/test.html
+```
+
+只改分路（最常用）：
+
+```bash
+# 1. 编辑 config/lanes.json
+uv run lanepick lanes --check                  # 核对五路名单、与官方 route 的差异
+python tools/sync_demo_lanes.py --dry-run       # 预览会怎么重排
+python tools/sync_demo_lanes.py                 # 写回数据并重新合成页面
+```
+
+## 目录
+
+| 路径 | 说明 |
+| --- | --- |
+| `config/lanes.json` | **手动维护的分路名单，唯一分路依据**（写什么就是什么，顺序即抽卡池顺序） |
+| `demo/template.html` | **页面骨架**：结构 / 样式 / 交互，数据位置留 `__PAGE_DATA__` 占位（改页面只改这里） |
+| `demo/page_data.json` | **页面数据**：五路英雄、皮肤、图标、语音地址（生成物，可读可手改） |
+| `demo/test.html` | **成品**，模板＋数据合成而来，直接双击预览（勿手改） |
+| `tools/build_page_data.py` | 源数据 ＋ 分路配置 → `page_data.json`（补拉立绘、压 WebP、内联语音），`--compose` 顺带合成 |
+| `tools/build_page.py` | `template.html` ＋ `page_data.json` → `test.html`，`--check` 只校验 |
+| `tools/sync_demo_lanes.py` | 按 `config/lanes.json` 重排 `page_data.json` 再合成页面，`--dry-run` 只打印 |
+| `src/lanepick/fetch.py` | 下载接口原文到 `data/raw.json`、`data/champions.json`（均 git 忽略） |
+| `src/lanepick/parse.py` | 解析两跳引用结构，规范化成 `Hero`；`load_voices` 取登场语音 |
+| `src/lanepick/lanes.py` | 分路配置读取（配置优先＋官方 route 兜底）、种子生成、`audit()` 校验 |
+| `src/lanepick/imageops.py` | 立绘 / 头像下载、裁方、压 WebP、base64 内联（缓存在 `data/avatars/`） |
+| `src/lanepick/build.py` | 旧版「飞星过场」单文件构建（`lanepick build`，产物 `demo/index.html`） |
+| `src/lanepick/templates/page.html` | 旧版模板，仅 `lanepick build` 使用，与现在的页面无关 |
+| `src/lanepick/cli.py` | 命令行：`fetch` / `config` / `lanes` / `build` / `serve` |
+| `.vscode/` | 本项目的任务、调试、解释器配置（见下文「VSCode」） |
+| `dist/index.html` | 旧版正式产物（git 忽略） |
+
+`demo/index.html` 是早期自研「飞星过场」版的产物，已停止维护，留着只为对比；当前产品是 `demo/test.html`。
+
+## 配置说明
+
+`config/lanes.json` 每个分路一个 `heroes` 数组，写英雄**名字**（也可写 `gid`）：
+
+```json
+{
+  "lanes": [
+    { "key": "top", "label": "争锋", "color": "#ff5b5b", "route": "争锋",
+      "heroes": ["欧冶子", "鲁智深", "..."] }
+  ]
+}
+```
+
+- 分路名直接用官方 `route` 原文，不改成「上单 / 中单」。
+- **配置优先**：写进 `heroes` 的英雄完全按配置走，顺序就是抽卡池顺序，**写多少就是多少，不会截断**。
+- **官方兜底**：一个英雄如果没出现在任何分路里，按 `data/heroes.json` 的官方 `route` 自动补进对应分路末尾，构建时打印补位名单。
+- 一个英雄可以同时出现在多个分路（现在有 33 个英雄被配置成跨路，例如雷震子占争锋/中路/打野）。
+- 每个分路至少 5 名才能抽，不足会告警并在页面上跳过。
+- 名字写错会在构建时列出，不会中断构建。
+
+## 页面是怎么生成的
+
+```
+data/raw.json ─┐
+data/champions.json ─┼─→ tools/build_page_data.py ─→ demo/page_data.json ─┐
+config/lanes.json ─┘     （补拉立绘 / 内联语音）                            ├─→ tools/build_page.py ─→ demo/test.html
+                                                        demo/template.html ─┘
+```
+
+- 改**分路归属** → 编辑 `config/lanes.json` → `sync_demo_lanes.py`。
+- 改**样式 / 结构 / 交互** → 编辑 `demo/template.html`（保留 `window.GACHA_DATA = __PAGE_DATA__;` 占位）→ `build_page.py`。
+- 改**英雄 / 皮肤 / 素材** → `uv run lanepick fetch` 后 `build_page_data.py --compose`；只想微调可手改 `page_data.json` 再 `build_page.py`。
+- 合成加 `--check` 只校验不落盘（会打印五路人数、总人次、去重人数、图标是否缺失）。
+- **不要直接改 `test.html`**：它每次合成都被覆盖。
+
+## 页面玩法
+
+**首页**：中央是星盘召唤阵，右下角五张分路卡（默认全选，点一张就把它排除/加回），左下角显示「已连接 5 条命途 · N 位英雄」，右侧「开启命运召唤」与「开场语音」开关，右上角全屏。点召唤前会在真实手势里预热音频，绕过浏览器自动播放限制。
+
+**过场**（约 3.3 秒）：整页坍缩成光团 → 符文环加速旋转、星屑向心汇聚 → 闪白 → 结果页从光里浮出。过场期间就开始预加载海报和语音，不留白。
+
+**结果页**：
+
+- 左上「‹ 返回」；顶栏四项：开场语音开关、分路召唤范围（5 个分路图标，点一下把「再次召唤」限定在该路）、「再次召唤」、全屏。
+- 信息区自上而下：分路徽章（图标＋分路名）→ 英雄名 ＋ 喇叭按钮 → `称号 · 定位`／`本轮主将` → 皮肤名 → 皮肤头像条。
+- 底部：`本次召唤阵容（顺位替补）`，5 张横排卡，当前展示的那张带「当前展示」角标；点任意卡切换主视图。
+- 换皮肤只换海报与皮肤名，**不打断**当前语音；只有皮肤自带语音时才切成皮肤语音。
+
+**语音**：全局只有一个常驻 `<audio>`。点召唤时以静音起播（静音播放永远被允许），揭晓时只解除静音并把进度归零，所以不会再被浏览器拦。点喇叭按钮会重新播放；播放中喇叭有扩散波纹动效，播放结束或被中断后动画停止。首屏开关默认开。
+
+**顶栏三件**（返回 / 语音开关 / 分路召唤范围）统一 46px 高、5px 圆角、`rgba(5,10,23,.42)` 半透明底、`rgba(218,215,202,.13)` 描边、12px 背景模糊；英雄名上方的分路徽章与喇叭按钮沿用同一套底色与透明度。
+
+**背景**：整幅海报做背景，按窗口比例在 `100% auto` 与 `auto 100%` 之间自动切换（`fitPoster()`），方形或极端比例窗口也不会出现黑边；海报加载失败依次退到立绘、头像。
+
+## 数据来源
+
+`https://www.vs.cn/cloudplt/api/space-wiki/wiki/client/scene/6/10?sname=officialWebsitePC&gameId=100016`
+
+`data.c_40` 是英雄主表，每行只存一个 `k` 引用，真实字段在 `dict[k]` 的 JSON 字符串里（`zh_CN` 下）。
+`route` 是官方分路（争锋 / 中路 / 赏金 / 打野 / 辅助），`role` 是职业，两者不要混用。
+头像取 `head`（170×170 PNG），皮肤海报 `skin[].img` 尺寸极大，不内联，直接引用远程地址。
+
+登场语音来自 `category/4/14`（按 `ghid` 与主表对齐，`h_a` 里的「登场」条目），由 `build_page_data.py` 按 `gid` 合并进 `page_data.json`。
+
+## 忽略与提交
+
+`demo/test.html`、`demo/page_data.json` 是生成物但**入库**：别人 clone 下来不用联网抓图就能直接看页面。
+不入库的只有原始数据与缓存，避免仓库膨胀：
+
+| 路径 | 原因 |
+| --- | --- |
+| `data/raw.json` | 原始接口原文，`lanepick fetch` 可重建 |
+| `data/champions.json` | 语音分类原始接口（2.2 MB），同样可重建 |
+| `data/heroes.json` | 解析中间产物 |
+| `data/avatars/` | 立绘压缩缓存（约 1.1 MB，143 个文件） |
+| `demo/index.html`、`demo/*.png` | 旧版「飞星过场」产物与其配图，已停止维护，仅本地留档 |
+| `.venv/` `__pycache__/` `dist/` | 环境、字节码、旧版产物 |
+
+换机器复现：
+
+```bash
+uv sync
+uv run lanepick fetch
+python tools/build_page_data.py --compose
+```
+
+## VSCode
+
+用 `scripts.code-workspace` 打开仓库时，本目录已注册为独立根目录，并登记到 `python-envs`（venv + uv）。
+
+- `settings.json`：解释器指向 `.venv/Scripts/python.exe`，`src` 与 `tools` 加入分析路径，统一 LF / UTF-8 / 末尾空行；搜索里排除 `.venv`、`test.html`、`page_data.json`。
+- `tasks.json`（`Ctrl+Shift+B` 默认任务＝「同步分路并合成页面」）：
+
+| 任务 | 作用 |
+| --- | --- |
+| lanepick: 同步分路并合成页面 | `sync_demo_lanes.py`，日常改分路用 |
+| lanepick: 预览同步结果（dry-run） | 只看重排结果，不写文件 |
+| lanepick: 从源数据全量重建页面 | `build_page_data.py --compose` |
+| lanepick: 重新合成页面 | `build_page.py`，只改模板时用 |
+| lanepick: 校验页面数据 | `build_page.py --check` |
+| lanepick: 核对五路名单 | `lanepick lanes --check` |
+| lanepick: 本地预览（8300） | 静态服务 `demo/`，访问 `/test.html` |
+
+- `launch.json`：F5 可选「预览 test.html（8300）」或直接调试三个生成脚本。
+- `extensions.json`：推荐 Python / debugpy / Ruff / EditorConfig。
+
+## 修订记录
+
+| 日期 | 变更 |
+| --- | --- |
+| 2026-12-08 | 页面拆成「模板＋数据」并用脚本合成；分路改为配置驱动（配置优先＋官方兜底）；数据补到全量 103 位英雄 / 140 人次；语音改为常驻 audio 静音预热；补 README 与 VSCode 配置 |

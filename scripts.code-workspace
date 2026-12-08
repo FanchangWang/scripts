@@ -36,6 +36,10 @@
 			"path": "python/bjxd_getToken"
 		},
 		{
+			"name": "python lanepick 曙光英雄分路点将页",
+			"path": "python/lanepick"
+		},
+		{
 			"name": "python ningway_download 宁路视频下载",
 			"path": "python/ningway_download"
 		},
@@ -156,6 +160,12 @@
 		"python-envs.pythonProjects": [
 			{
 				"path": "python/bjxd_getToken",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:uv",
+				"workspace": "scripts"
+			},
+			{
+				"path": "python/lanepick",
 				"envManager": "ms-python.python:venv",
 				"packageManager": "ms-python.python:uv",
 				"workspace": "scripts"

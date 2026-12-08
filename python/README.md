@@ -7,6 +7,7 @@ Python 工具 / 脚本 / Web 服务集合，统一使用 [uv](https://docs.astra
 | 目录 | 类型 | 一句话用途 | 文档 |
 |---|---|---|---|
 | [bjxd_getToken](bjxd_getToken/) | GUI（PyQt6 WebEngine） | 内嵌登录北京现代 H5，取 localStorage token 并复制 | [README](bjxd_getToken/README.md) |
+| [lanepick](lanepick/) | 构建脚本（uv）＋ 单文件 HTML | 曙光英雄五路点将页：配置驱动分路、模板＋数据合成 | [README](lanepick/README.md) |
 | [ningway_download](ningway_download/) | 命令行脚本 | ningway.com 音视频资源下载工具 | [README](ningway_download/README.md) |
 | [process_pause](process_pause/) | GUI（tkinter） | 暂停 / 恢复内存占用最大的微信小程序进程 | [README](process_pause/README.md) |
 | [queens_sudoku](queens_sudoku/) | 自动化脚本 | 皇后数独截图识别 + 回溯求解 + 自动点击（PC / 手机） | [README](queens_sudoku/README.md) |

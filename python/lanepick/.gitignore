@@ -1,0 +1,12 @@
+# 原始接口数据、解析中间产物、头像缓存都不入库（均可由 lanepick fetch / build_page_data.py 重建）
+data/raw.json
+data/champions.json
+data/heroes.json
+data/avatars/
+
+# 旧版「飞星过场」产物（lanepick build --demo 生成，已停止维护，仅本地留档）
+demo/index.html
+demo/*.png
+
+# 旧版构建产物（python/.gitignore 已忽略 dist/，这里显式声明以免误提交）
+dist/

@@ -1,0 +1,30 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "python.analysis.extraPaths": ["${workspaceFolder}/src", "${workspaceFolder}/tools"],
+  "python.terminal.activateEnvironment": true,
+  "files.eol": "\n",
+  "files.encoding": "utf8",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "editor.formatOnSave": false,
+  "[python]": {
+    "editor.tabSize": 4
+  },
+  "[json]": {
+    "editor.detectIndentation": false,
+    "editor.tabSize": 2
+  },
+  "[html]": {
+    "editor.tabSize": 2
+  },
+  "search.exclude": {
+    "**/.venv": true,
+    "**/__pycache__": true,
+    "demo/test.html": true,
+    "demo/page_data.json": true,
+    "dist": true
+  },
+  "files.associations": {
+    "*.html": "html"
+  }
+}

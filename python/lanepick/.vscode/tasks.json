@@ -1,0 +1,68 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "lanepick: 同步分路并合成页面",
+      "detail": "config/lanes.json → demo/page_data.json → demo/test.html",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["tools/sync_demo_lanes.py"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "lanepick: 预览同步结果（dry-run）",
+      "detail": "只打印五路重排结果，不写文件",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["tools/sync_demo_lanes.py", "--dry-run"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "lanepick: 从源数据全量重建页面",
+      "detail": "heroes.json + lanes.json → page_data.json → test.html",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["tools/build_page_data.py", "--compose"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "lanepick: 重新合成页面（只改模板后跑这个）",
+      "detail": "demo/template.html + demo/page_data.json → demo/test.html",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["tools/build_page.py"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "lanepick: 校验页面数据（不写文件）",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["tools/build_page.py", "--check"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "lanepick: 核对五路名单",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-c", "import sys;sys.path.insert(0,'src');from lanepick.cli import main;main(['lanes','--check'])"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "lanepick: 本地预览（8300）",
+      "detail": "起 http://127.0.0.1:8300/test.html",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "http.server", "8300", "--directory", "demo"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "isBackground": true
+    }
+  ]
+}

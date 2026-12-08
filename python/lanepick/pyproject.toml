@@ -1,0 +1,23 @@
+[project]
+name = "lanepick"
+version = "0.1.0"
+description = "曙光英雄 · 分路抽将：按分路分组英雄，构建可离线双击打开的抽奖单页"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pillow>=11.0.0",
+]
+
+[project.scripts]
+lanepick = "lanepick.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "lanepick"
+module-root = "src"
+
+[tool.uv]
+package = true

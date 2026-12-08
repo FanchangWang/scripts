@@ -13,7 +13,7 @@
 | [dotnet](dotnet/) | .NET / C# 工程（LTS） | 1 | [README](dotnet/README.md) |
 | [nodejs](nodejs/) | Node.js 原生 ESM 项目 | 1 | [README](nodejs/README.md) |
 | [powershell](powershell/) | Windows 系统维护 PowerShell 脚本 | 3 | [README](powershell/README.md) |
-| [python](python/) | Python 工具 / 脚本 / Web 服务（uv 管理） | 11 | [README](python/README.md) |
+| [python](python/) | Python 工具 / 脚本 / Web 服务（uv 管理） | 12 | [README](python/README.md) |
 | [qinglong](qinglong/) | 青龙面板定时脚本 | 5 | [README](qinglong/README.md) |
 | [skill](skill/) | 给 AI agent 用的 skill 源码与发布脚本 | 4 | [README](skill/README.md) |
 
@@ -77,6 +77,7 @@
 | 目录 | 技术栈 | 一句话用途 | 文档 |
 |---|---|---|---|
 | [bjxd_getToken](python/bjxd_getToken/) | PyQt6 / WebEngine | 内嵌登录北京现代 H5，取 localStorage token 并复制 | [README](python/bjxd_getToken/README.md) |
+| [lanepick](python/lanepick/) | Python / uv ＋ 单文件 HTML | 曙光英雄五路点将页：配置驱动分路、模板＋数据合成 | [README](python/lanepick/README.md) |
 | [ningway_download](python/ningway_download/) | Python | ningway.com 音视频资源下载工具 | [README](python/ningway_download/README.md) |
 | [process_pause](python/process_pause/) | tkinter / psutil | 暂停 / 恢复内存占用最大的微信小程序进程 | [README](python/process_pause/README.md) |
 | [queens_sudoku](python/queens_sudoku/) | Python / uv | 皇后数独截图识别 + 回溯求解 + 自动点击（PC / 手机） | [README](python/queens_sudoku/README.md) |

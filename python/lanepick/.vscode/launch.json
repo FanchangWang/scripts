@@ -1,0 +1,58 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "lanepick: 预览 test.html（8300）",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "lanepick.cli",
+      "args": ["serve", "--demo", "--port", "8300"],
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "env": { "PYTHONPATH": "${workspaceFolder}/src" },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "lanepick: 同步分路配置",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/tools/sync_demo_lanes.py",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "lanepick: 全量重建页面数据",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/tools/build_page_data.py",
+      "args": ["--compose"],
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "lanepick: 合成 test.html",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/tools/build_page.py",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "lanepick: 当前文件",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${file}",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+  ]
+}
