@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.cloudflare/
+.env*
+!.env.example
+*.log
+.DS_Store

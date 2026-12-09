@@ -48,6 +48,15 @@
       "problemMatcher": []
     },
     {
+      "label": "lanepick: 生成网页版（cloudflare/lanepick/dist）",
+      "detail": "拆成 index/app/vendor + data/lanes.json + art/*.webp，给 cf 部署",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["tools/build_page.py", "--web"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
       "label": "lanepick: 校验页面数据（不写文件）",
       "type": "process",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",

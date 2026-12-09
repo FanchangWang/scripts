@@ -30,7 +30,7 @@ from lanepick import paths  # noqa: E402
 from lanepick.lanes import load as load_lanes  # noqa: E402
 from lanepick.parse import load_heroes  # noqa: E402
 
-from build_page import compose  # noqa: E402
+from build_page import compose_file  # noqa: E402
 
 PAGE = ROOT / "page"
 
@@ -90,7 +90,7 @@ def main() -> int:
     payload["lanes"] = new_lanes
     data_path.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"[sync] 已更新 {data_path}")
-    compose(Path(args.template), data_path, Path(args.out))
+    compose_file(Path(args.template), data_path, Path(args.out))
     return 0
 
 

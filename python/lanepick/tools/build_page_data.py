@@ -34,7 +34,7 @@ from lanepick.imageops import (  # noqa: E402
 from lanepick.lanes import load as load_lanes  # noqa: E402
 from lanepick.parse import load_heroes, load_voices  # noqa: E402
 
-from build_page import compose  # noqa: E402
+from build_page import compose_file  # noqa: E402
 
 ART_SIZE = 128
 LANE_ICON_FILES = {
@@ -147,7 +147,7 @@ def main() -> int:
     print(f"[data] 已写入 {out}（{out.stat().st_size/1024:.0f} KB）")
 
     if args.compose:
-        compose(paths.PAGE_DIR / "template.html", out, paths.PAGE_DIR / "index.html")
+        compose_file(paths.PAGE_DIR / "template.html", out, paths.PAGE_DIR / "index.html")
     return 0
 
 

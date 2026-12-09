@@ -56,6 +56,34 @@ python tools/release_latest.py            # 用现有 dist 直接重发
 python tools/release_latest.py --dry-run  # 只打印说明，不发布
 ```
 
+## 网页版（线上）
+
+同一个页面有两种产物，共用一份模板和数据：
+
+| 产物 | 命令 | 体积 | 用途 |
+| --- | --- | --- | --- |
+| 单文件 | `build_page.py --dist` | 2.6 MB 一个 HTML | 双击离线打开、发朋友、Release 附件 |
+| 网页版 | `build_page.py --web` | 骨架 40 KB + 数据 190 KB + vendor 819 KB + 立绘按需 | 部署到 Cloudflare |
+
+线上地址：<https://vs.guyuexuan.dpdns.org>
+
+网页版与单文件版的差别只在「数据怎么来」：
+
+- 单文件把数据、立绘、依赖全部内联，打开即用，代价是首屏要先下载 2.6 MB。
+- 网页版把 `page_data.json` 拆成 `data/lanes.json`（只留名字、皮肤地址和立绘路径）、`art/<gid>.webp`（103 张，抽到谁取谁）、`icons/<lane>.png`，`vendor.js` 与 `app.js` 变成独立文件，`index.html` 只剩骨架，首屏不再被图片和依赖堵住。
+
+构建与发布：
+
+```bash
+python tools/build_page.py --web        # 输出到 cloudflare/lanepick/dist
+cd ../../cloudflare/lanepick
+cf deploy ./dist                        # 先 cf auth login
+```
+
+模板改动两种产物都生效，`build_page.py --web` 与 `build_page.py --dist` 会各自把占位符换掉：
+`__PAGE_DATA__` 在网页版里换成空对象 + `data/lanes.json` 地址，`/*__VENDOR__*/` 换成 `<script src="/vendor.js" defer>`，
+app 脚本从内联改成 `/app.js`，favicon 从 data URI 改成 `/icon-32.png`、`/icon-180.png`。
+
 ## 目录
 
 | 路径 | 说明 |
@@ -72,6 +100,7 @@ python tools/release_latest.py --dry-run  # 只打印说明，不发布
 | `tools/build_vendor.mjs` | 升级 three / gsap 时重打 `page/vendor.js`（esbuild，需临时装 node 依赖） |
 | `tools/sync_lanes.py` | 按 `config/lanes.json` 重排 `page_data.json` 再合成页面，`--dry-run` 只打印 |
 | `tools/release_latest.py` | 把 `dist/index.html` 发成固定入口 Release（tag `lanepick-latest`），`--build` 先重建、`--dry-run` 只打印 |
+| `../../cloudflare/lanepick/` | **网页版部署**：assets-only Worker，`dist/` 由 `build_page.py --web` 生成，`cf deploy ./dist` 发布 |
 | `src/lanepick/fetch.py` | 下载接口原文到 `data/raw.json`、`data/champions.json`（均 git 忽略） |
 | `src/lanepick/parse.py` | 解析两跳引用结构，规范化成 `Hero`；`load_voices` 取登场语音 |
 | `src/lanepick/lanes.py` | 分路配置读取（配置优先＋官方 route 兜底）、种子生成、`audit()` 校验 |

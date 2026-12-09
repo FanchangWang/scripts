@@ -341,8 +341,9 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 <script>
 (function(){function fallback(){const l=document.getElementById('loading');if(l){l.style.opacity='0';setTimeout(()=>l.remove(),650);}const f=document.getElementById('sceneFallback');if(f)f.style.display='block';}window.addEventListener('error',e=>{if(e.message||e.target?.tagName==='SCRIPT')fallback();},true);window.addEventListener('unhandledrejection',fallback);})();
 window.GACHA_DATA = __PAGE_DATA__;
+window.GACHA_DATA_URL = "__DATA_URL__";
 </script>
-<script>
+<script id="app">/*__APP_BEGIN__*/
 const THREE = window.THREE;
 const { EffectComposer, RenderPass, UnrealBloomPass, OutputPass } = window.THREE_ADDONS;
 
@@ -350,7 +351,7 @@ const DATA = window.GACHA_DATA;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const gsap = window.gsap;
-const selected = new Set(DATA.lanes.map(l => l.key));
+const selected = new Set();
 const app = { busy:false, current:null, currentIndex:0, skinIndex:0, skinOptions:[], voice:null, voiceEnabled:true, voicePrimed:false, primedVoiceSrc:'', posterAR:0 };
 const ui = {
   home:$('#home'), results:$('#results'), laneGrid:$('#laneGrid'), poolCount:$('#poolCount'), summon:$('#summonBtn'),
@@ -812,30 +813,51 @@ function repeatSummon(){
 }
 
 /* ---------------------- controls ---------------------- */
-renderLanes();syncResultLanePool();updateVoiceToggle();syncChromeSlots();
-ui.summon.addEventListener('click',summon);
-$('#returnBtn').addEventListener('click',repeatSummon);
-$('#backBtn')?.addEventListener('click',goHome);
-ui.voiceChip?.addEventListener('click',()=>{
-  const src=activeVoiceSource();
-  if(!src){toast('当前英雄暂无开场语音');return;}
-  playVoice(src,true);
-});
-ui.voiceToggle.addEventListener('click',()=>{
-  app.voiceEnabled=!app.voiceEnabled;updateVoiceToggle();
-  if(!app.voiceEnabled){stopVoice();return;}
-  // 关 → 开：补播一次当前英雄的开场语音；开 → 关：静默。
-  const src=activeVoiceSource();if(src)playVoice(src,true);
-});
-$('#fullscreenBtn').addEventListener('click',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});else document.exitFullscreen?.();});
-
-try{
-  if(!gsap)throw new Error('GSAP did not load');
-  initScene();
-  ui.loading.style.opacity='0';setTimeout(()=>ui.loading.remove(),650);
-}catch(err){
-  console.error(err);ui.loading.remove();$('#sceneFallback').style.display='block';toast('召唤场景初始化失败，请检查浏览器图形加速设置');
+function bindControls(){
+  ui.summon.addEventListener('click',summon);
+  $('#returnBtn').addEventListener('click',repeatSummon);
+  $('#backBtn')?.addEventListener('click',goHome);
+  ui.voiceChip?.addEventListener('click',()=>{
+    const src=activeVoiceSource();
+    if(!src){toast('当前英雄暂无开场语音');return;}
+    playVoice(src,true);
+  });
+  ui.voiceToggle.addEventListener('click',()=>{
+    app.voiceEnabled=!app.voiceEnabled;updateVoiceToggle();
+    if(!app.voiceEnabled){stopVoice();return;}
+    // 关 → 开：补播一次当前英雄的开场语音；开 → 关：静默。
+    const src=activeVoiceSource();if(src)playVoice(src,true);
+  });
+  $('#fullscreenBtn').addEventListener('click',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});else document.exitFullscreen?.();});
 }
+function startScene(){
+  try{
+    if(!gsap)throw new Error('GSAP did not load');
+    initScene();
+    ui.loading.style.opacity='0';setTimeout(()=>ui.loading.remove(),650);
+  }catch(err){
+    console.error(err);ui.loading.remove();$('#sceneFallback').style.display='block';toast('召唤场景初始化失败，请检查浏览器图形加速设置');
+  }
+}
+/* 单文件版数据已内联，直接渲染；网页版按 GACHA_DATA_URL 拉一次 data/lanes.json，
+   里面只有名字、皮肤地址和「立绘按 gid 单独取」的路径，几十 KB，不再阻塞首屏。 */
+async function loadData(){
+  if((DATA.lanes||[]).length)return;
+  const url=window.GACHA_DATA_URL;
+  if(!url)throw new Error('没有可用的数据源');
+  const res=await fetch(url,{cache:'no-cache'});
+  if(!res.ok)throw new Error(`数据加载失败（HTTP ${res.status}）`);
+  Object.assign(DATA,await res.json());
+}
+loadData().then(()=>{
+  selected.clear();DATA.lanes.forEach(l=>selected.add(l.key));
+  renderLanes();syncResultLanePool();updateVoiceToggle();syncChromeSlots();bindControls();startScene();
+}).catch(err=>{
+  console.error(err);
+  ui.loading.remove();$('#sceneFallback').style.display='block';
+  toast('英雄数据加载失败，请刷新重试');
+});
+/*__APP_END__*/
 </script>
 </body>
 </html>
