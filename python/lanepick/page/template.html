@@ -929,8 +929,10 @@ function draw(){const pool=DATA.lanes.filter(l=>selected.has(l.key));if(!pool.le
 function toast(msg){ui.toast.textContent=msg;ui.toast.classList.add('on');if(gsap)gsap.to(ui.toast,{duration:.25,opacity:1,y:0});setTimeout(()=>ui.toast.classList.remove('on'),1900);}
 function safeText(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function heroLandscape(hero,skin=null){
-  // 优先整幅战场海报（Poster），其次英雄主视觉，最后退到立绘/头像，任何环节都不留黑屏。
-  return skin?.poster || hero?.cover || (hero?.skins||[]).find(x=>x.poster)?.poster
+  // 只用横版战场海报（Poster）：指定皮肤 → 英雄主视觉 → 末位皮肤海报 → 原始皮肤海报；
+  // 竖版立绘/头像只在完全没有海报时兜底，避免卡片封面变成竖构图裁切。
+  const lastPoster=[...(hero?.skins||[])].reverse().find(s=>s&&s.poster)?.poster;
+  return skin?.poster || hero?.cover || lastPoster || hero?.original?.poster
     || hero?.figure || hero?.portrait || hero?.art || '';
 }
 function skinVoice(skin){return skin?.voice || skin?.introVoice || skin?.openingVoice || '';}
