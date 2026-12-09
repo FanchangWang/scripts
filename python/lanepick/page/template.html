@@ -342,6 +342,11 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 (function(){function fallback(){const l=document.getElementById('loading');if(l){l.style.opacity='0';setTimeout(()=>l.remove(),650);}const f=document.getElementById('sceneFallback');if(f)f.style.display='block';}window.addEventListener('error',e=>{if(e.message||e.target?.tagName==='SCRIPT')fallback();},true);window.addEventListener('unhandledrejection',fallback);})();
 window.GACHA_DATA = __PAGE_DATA__;
 window.GACHA_DATA_URL = "__DATA_URL__";
+/* 网页版：数据请求在 head 阶段就和 vendor.js 并行发出，不再等 app.js 执行完才开始拉。
+   单文件版 GACHA_DATA_URL 为空，这里不产生任何请求。 */
+window.GACHA_DATA_PROMISE = window.GACHA_DATA_URL
+  ? fetch(window.GACHA_DATA_URL, {cache:'no-cache'}).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  : null;
 </script>
 <script id="app">/*__APP_BEGIN__*/
 const THREE = window.THREE;
@@ -843,6 +848,7 @@ function startScene(){
    里面只有名字、皮肤地址和「立绘按 gid 单独取」的路径，几十 KB，不再阻塞首屏。 */
 async function loadData(){
   if((DATA.lanes||[]).length)return;
+  if(window.GACHA_DATA_PROMISE){Object.assign(DATA,await window.GACHA_DATA_PROMISE);return;}
   const url=window.GACHA_DATA_URL;
   if(!url)throw new Error('没有可用的数据源');
   const res=await fetch(url,{cache:'no-cache'});
