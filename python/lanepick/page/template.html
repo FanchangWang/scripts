@@ -305,6 +305,97 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
  .voice-toggle{min-height:34px;padding:0 9px;font-size:9px;gap:6px}
 }
 
+/* ===== 英雄名录：首页入口 ===== */
+.pool-count{display:flex;align-items:center;flex-wrap:wrap;gap:0}
+.roster-entry{display:inline-flex;align-items:center;gap:7px;margin-left:14px;padding:1px 0 1px 13px;border:0;border-left:1px solid rgba(221,205,166,.26);background:none;color:#c9a86f;font:inherit;font-size:11px;letter-spacing:.14em;pointer-events:auto;transition:.2s}
+.roster-entry b{font-weight:400;letter-spacing:.12em}
+.roster-entry .arw{transition:transform .22s}
+.roster-entry:hover{color:#f6e2b6;text-shadow:0 0 14px rgba(242,214,154,.45)}
+.roster-entry:hover .arw{transform:translateX(3px)}
+
+/* ===== 英雄名录：暗金弹窗 ===== */
+.roster-mask{position:fixed;inset:0;z-index:26;display:none;place-items:center center;padding:0;background:rgba(4,7,16,.66);backdrop-filter:blur(10px) saturate(.9);pointer-events:auto}
+.roster-mask.on{display:grid}
+.roster-modal{position:relative;width:min(1240px,93vw);height:min(980px,calc(100vh - 56px));padding:2px;border-radius:6px;
+  background:linear-gradient(150deg,#f3dda9 0%,#b8894a 12%,#6d4a22 34%,#e2c68f 52%,#7a5327 74%,#d9b877 92%,#a5773c 100%);
+  box-shadow:0 42px 100px rgba(0,0,0,.72),0 0 0 1px rgba(255,236,190,.2),0 0 70px rgba(198,148,80,.16);
+  animation:rmPop .34s cubic-bezier(.2,.9,.3,1.1)}
+@keyframes rmPop{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+.rm-inner{position:relative;display:flex;flex-direction:column;height:100%;border-radius:4px;overflow:hidden;
+  background:radial-gradient(ellipse at 50% -12%,rgba(46,66,110,.5),transparent 58%),linear-gradient(180deg,#0b1227,#070c1b 70%,#060a16);
+  box-shadow:inset 0 0 0 1px rgba(255,232,186,.1),inset 0 0 70px rgba(0,0,0,.66)}
+.rm-corner{position:absolute;width:24px;height:24px;border:2px solid #dcbb7c;opacity:.9;z-index:5;pointer-events:none;filter:drop-shadow(0 0 6px rgba(226,183,113,.5))}
+.rm-corner.tl{top:5px;left:5px;border-right:0;border-bottom:0;border-radius:3px 0 0 0}
+.rm-corner.tr{top:5px;right:5px;border-left:0;border-bottom:0;border-radius:0 3px 0 0}
+.rm-corner.bl{bottom:5px;left:5px;border-right:0;border-top:0;border-radius:0 0 0 3px}
+.rm-corner.br{bottom:5px;right:5px;border-left:0;border-top:0;border-radius:0 0 3px 0}
+.rm-cap{position:absolute;left:50%;top:-19px;transform:translateX(-50%);z-index:6;padding:7px 34px 8px;
+  font-family:var(--serif);font-size:13px;letter-spacing:.42em;color:#2a1d12;text-indent:.42em;
+  background:linear-gradient(180deg,#f7e3b4,#e0bd82 42%,#b8894a 100%);
+  clip-path:polygon(7% 0,93% 0,100% 50%,93% 100%,7% 100%,0 50%);
+  box-shadow:0 6px 18px rgba(0,0,0,.5),inset 0 1px rgba(255,255,255,.6)}
+.rm-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px 26px 12px;border-bottom:1px solid rgba(221,205,166,.12);background:linear-gradient(180deg,rgba(255,231,190,.05),transparent)}
+.rm-title{display:flex;align-items:baseline;gap:14px;font-size:10px;letter-spacing:.16em;color:#8e9ab2}
+.rm-close{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 13px;border:1px solid rgba(217,184,119,.42);border-radius:3px;background:linear-gradient(180deg,rgba(90,66,34,.5),rgba(12,18,36,.6));color:#dcc79c;font:inherit;font-size:11px;letter-spacing:.12em;cursor:pointer;transition:.2s}
+.rm-close:hover{border-color:rgba(247,227,180,.85);color:#fbeecb;box-shadow:0 0 18px rgba(226,183,113,.24)}
+.rm-body{flex:1;display:flex;min-height:0}
+/* 左侧固定五路菜单 */
+.rm-menu{flex:none;width:118px;padding:14px 10px 18px;display:flex;flex-direction:column;gap:8px;border-right:1px solid rgba(221,205,166,.13);background:linear-gradient(180deg,rgba(255,215,150,.05),rgba(255,215,150,.01) 40%,transparent)}
+.rm-mi{position:relative;display:grid;justify-items:center;gap:6px;padding:13px 4px 11px;border:1px solid transparent;border-radius:5px;background:none;color:#98a3ba;font:inherit;cursor:pointer;transition:.22s}
+.rm-mi img{width:26px;height:26px;object-fit:contain;opacity:.72;filter:grayscale(.25);transition:.22s}
+.rm-mi .nm{font-family:var(--serif);font-size:13px;letter-spacing:.16em}
+.rm-mi .ct{font-size:9px;letter-spacing:.06em;color:#6b7891}
+.rm-mi:hover{border-color:rgba(217,184,119,.32);color:#e7d3ac}
+.rm-mi:hover img{opacity:1;filter:none}
+.rm-mi.on{border-color:rgba(238,203,140,.6);color:#f7e5bf;background:linear-gradient(120deg,rgba(176,135,76,.26),rgba(16,24,44,.55));box-shadow:0 0 24px rgba(221,177,103,.14),inset 0 0 20px rgba(221,177,103,.1)}
+.rm-mi.on img{opacity:1;filter:drop-shadow(0 0 7px rgba(238,203,140,.6))}
+.rm-mi.on .ct{color:#c9ab78}
+.rm-mi.on:before{content:"";position:absolute;left:-11px;top:16%;bottom:16%;width:2px;background:linear-gradient(180deg,transparent,#f2d69a,transparent);box-shadow:0 0 12px rgba(242,214,154,.8)}
+/* 右侧滚动区：滚动条只出现在弹窗内 */
+.rm-scroll{position:relative;flex:1;min-width:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 18px 26px 20px;scrollbar-width:thin;scrollbar-color:#c99b54 rgba(236,222,190,.06)}
+.rm-scroll::-webkit-scrollbar{width:9px}
+.rm-scroll::-webkit-scrollbar-track{background:rgba(236,222,190,.055);border-left:1px solid rgba(236,222,190,.06);border-radius:99px}
+.rm-scroll::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#f0d7a2,#c99b54 45%,#8a6132);border:2px solid #080d1d;border-radius:99px;box-shadow:inset 0 0 6px rgba(255,240,205,.4)}
+.rm-scroll::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#ffeec2,#e0b673 45%,#a5773c)}
+.rm-sec{padding-top:12px}
+.rm-sec-head{display:flex;align-items:center;gap:10px;margin:0 2px 12px}
+.rm-sec-head img{width:20px;height:20px;object-fit:contain;filter:drop-shadow(0 0 6px rgba(226,190,130,.28))}
+.rm-sec-head .nm{font-family:var(--serif);font-size:14px;letter-spacing:.2em;color:#efdcb4}
+.rm-sec-head .ct{font-size:9px;letter-spacing:.1em;color:#7f8ba3}
+.rm-sec-head .rule{flex:1;height:1px;background:linear-gradient(90deg,rgba(221,205,166,.26),transparent)}
+.rm-sec-head .cap{width:9px;height:9px;border:1px solid rgba(217,184,119,.6);transform:rotate(45deg)}
+.rm-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;align-items:start}
+/* 卡片：暗金边框 + 盖帽 + 懒加载占位 */
+.rm-card{position:relative;display:block;width:100%;aspect-ratio:1/1.08;padding:0;border:1px solid rgba(217,184,119,.5);border-radius:2px;overflow:hidden;background:#0a1024;text-align:left;font:inherit;cursor:pointer;isolation:isolate;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.5),0 6px 16px rgba(0,0,0,.35);transition:transform .2s,border-color .2s,box-shadow .2s}
+.rm-ph{position:absolute;inset:0;z-index:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,rgba(40,58,98,.5),rgba(8,12,24,.92) 72%)}
+.rm-ph img{width:36px;height:36px;object-fit:contain;opacity:.28;filter:drop-shadow(0 0 10px rgba(226,190,130,.28));animation:rmPh 2s ease-in-out infinite}
+@keyframes rmPh{0%,100%{opacity:.2}50%{opacity:.42}}
+.rm-shot{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover;object-position:50% 22%;opacity:0;filter:saturate(.96) contrast(1.02);transition:opacity .4s ease}
+.rm-card.loaded .rm-shot{opacity:1}
+.rm-card.loaded .rm-ph{opacity:0;transition:opacity .4s}
+.rm-card:after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(0deg,rgba(4,8,18,.8) 0%,rgba(4,8,18,.42) 20%,rgba(4,8,18,.02) 50%,rgba(4,8,18,.18) 100%)}
+.rm-card .rm-top{position:absolute;left:50%;top:0;transform:translateX(-50%);width:52%;height:12px;z-index:4;background:linear-gradient(180deg,rgba(243,221,169,.92),rgba(176,132,70,.28));clip-path:polygon(0 0,100% 0,72% 100%,28% 100%)}
+.rm-card .rm-frame{position:absolute;inset:3px;z-index:3;border:1px solid rgba(255,236,190,.14);pointer-events:none}
+.rm-card .rm-rl{position:absolute;right:5px;top:5px;z-index:4;max-width:70%;padding:2px 5px;border:1px solid rgba(210,205,187,.18);border-radius:2px;background:rgba(6,11,24,.6);font-size:8px;color:#b9c3d5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-card .rm-copy{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:baseline;justify-content:center;gap:5px;padding:6px 7px 7px;white-space:nowrap}
+.rm-card .rm-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:var(--serif);font-size:13px;letter-spacing:.06em;color:#fff2d6;text-shadow:0 1px 6px rgba(0,0,0,.72)}
+.rm-card .rm-dot{flex:none;font-size:9px;color:rgba(190,160,110,.55)}
+.rm-card .rm-nk{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;font-size:9px;letter-spacing:.02em;color:rgba(198,170,120,.92);text-shadow:0 1px 6px rgba(0,0,0,.7)}
+.rm-card:hover{transform:translateY(-4px);border-color:rgba(250,225,175,.95);box-shadow:0 12px 26px rgba(0,0,0,.55),0 0 20px rgba(226,183,113,.28),inset 0 0 14px rgba(226,183,113,.12)}
+.rm-card:hover .rm-nk{color:#f0d6a2}
+.rm-card:hover .rm-top{background:linear-gradient(180deg,#ffeec2,rgba(200,152,84,.5))}
+@media(max-width:1200px){.rm-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:980px){.rm-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.rm-menu{width:96px}.rm-mi .nm{font-size:12px}}
+@media(max-width:720px){
+ .roster-modal{width:96vw;height:calc(100vh - 44px)}
+ .rm-head{padding:14px 14px 10px}.rm-title{font-size:9px}.rm-close{height:30px;font-size:10px}
+ .rm-menu{width:74px;padding:10px 5px}.rm-mi{padding:9px 2px;gap:4px}.rm-mi img{width:20px;height:20px}.rm-mi .nm{font-size:10px;letter-spacing:.04em}.rm-mi .ct{font-size:8px}
+ .rm-scroll{padding:2px 10px 18px 10px}.rm-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .rm-card .rm-nm{font-size:11px}.rm-card .rm-nk{font-size:8px}
+}
+@media(max-width:650px){.roster-entry{margin-left:9px;padding-left:9px;font-size:10px}}
+
 </style>
 <!-- 3D / 动画依赖：单文件版由 tools/build_page.py 把 page/vendor.js 内联到这里；
      网页版换成由下面的加载器按进度拉取并注入，页面始终不依赖 CDN。 -->
@@ -471,7 +562,7 @@ window.GACHA_BOOT = __BOOT__;
     <div class="bottom-dock">
       <div class="dock-top"><div class="section-label">选择召唤路线</div><div class="section-hint">可多选路线 · 每次从已选路线中随机抽取</div></div>
       <div class="lane-grid" id="laneGrid"></div>
-      <div class="action-row"><div class="pool-info"><div class="pool-count" id="poolCount">已连接 5 条命途 · 40 位英雄</div><div class="pool-note">一次召唤 · 揭晓五位英雄</div></div><span class="voice-slot" id="homeVoiceSlot"><button class="voice-toggle" id="voiceToggle" type="button" aria-pressed="true" title="切换英雄开场语音"><span class="voice-toggle-dot"></span><span id="voiceToggleText">开场语音：开启</span></button></span><button class="summon-btn" id="summonBtn"><span>开启命运召唤</span><span class="arrow">↗</span></button></div>
+      <div class="action-row"><div class="pool-info"><div class="pool-count"><span id="poolCount">已连接 5 条命途 · 40 位英雄</span><button class="roster-entry" id="rosterEntry" type="button"><b>查看英雄名录</b><span class="arw">→</span></button></div><div class="pool-note">一次召唤 · 揭晓五位英雄</div></div><span class="voice-slot" id="homeVoiceSlot"><button class="voice-toggle" id="voiceToggle" type="button" aria-pressed="true" title="切换英雄开场语音"><span class="voice-toggle-dot"></span><span id="voiceToggleText">开场语音：开启</span></button></span><button class="summon-btn" id="summonBtn"><span>开启命运召唤</span><span class="arrow">↗</span></button></div>
     </div>
     <div class="home-footnote">每一次召唤，都是一次新的相遇</div>
   </main>
@@ -506,6 +597,16 @@ window.GACHA_BOOT = __BOOT__;
       <div class="roster-grid" id="rosterGrid"></div>
     </div>
   </section>
+  <div class="roster-mask" id="rosterMask" aria-hidden="true">
+    <div class="roster-modal" role="dialog" aria-modal="true" aria-label="英雄名录">
+      <span class="rm-corner tl"></span><span class="rm-corner tr"></span><span class="rm-corner bl"></span><span class="rm-corner br"></span>
+      <div class="rm-cap">英雄名录</div>
+      <div class="rm-inner">
+        <div class="rm-head"><div class="rm-title"><span id="rosterTotal">103 位英雄 · 5 条命途</span></div><button class="rm-close" id="rosterClose" type="button">关闭 <span style="opacity:.5">ESC</span></button></div>
+        <div class="rm-body"><nav class="rm-menu" id="rosterMenu"></nav><div class="rm-scroll" id="rosterScroll"><div id="rosterSecs"></div></div></div>
+      </div>
+    </div>
+  </div>
 </div>
 <div id="flash"></div><div id="toast"></div>
 <script>
@@ -530,7 +631,9 @@ const ui = {
   resultLanePool:$('#resultLanePool'), voiceToggle:$('#voiceToggle'), voiceToggleText:$('#voiceToggleText'),
   homeVoiceSlot:$('#homeVoiceSlot'), resultVoiceSlot:$('#resultVoiceSlot'),
   voiceChip:$('#voiceChip'), fullscreen:$('#fullscreenBtn'), homeFsSlot:$('#homeFsSlot'), resultFsSlot:$('#resultFsSlot'),
-  flash:$('#flash'), toast:$('#toast'), loading:$('#loading')
+  flash:$('#flash'), toast:$('#toast'), loading:$('#loading'),
+  rosterEntry:$('#rosterEntry'), rosterMask:$('#rosterMask'), rosterMenu:$('#rosterMenu'),
+  rosterScroll:$('#rosterScroll'), rosterSecs:$('#rosterSecs'), rosterTotal:$('#rosterTotal'), rosterClose:$('#rosterClose')
 };
 
 /* ---------------------- Three.js scene ---------------------- */
@@ -743,6 +846,82 @@ function syncResultLanePool(){
   [...ui.resultLanePool.children].forEach(b=>{const on=selected.has(b.dataset.key);b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});
 }
 function toggleLane(key){if(app.busy)return;if(selected.has(key)){if(selected.size===1){toast('至少保留一条召唤路线');return;}selected.delete(key);}else selected.add(key);updatePool();}
+
+/* ---------------------- 英雄名录（弹窗） ---------------------- */
+const roster={built:false,open:false,ticking:false};
+function rosterCard(hero,laneKey){
+  // 网页版用构建期缩好的 cards/<id>.webp；单文件版退回官方 410×442 名录图，再不济用内联立绘。
+  const shot=hero.card||hero.thumb||hero.art||'';
+  const tag=hero.roleTag||hero.role||'';
+  const nick=hero.nick?`<span class="rm-dot">·</span><span class="rm-nk">${safeText(hero.nick)}</span>`:'';
+  return `<button type="button" class="rm-card" data-art="${hero.art||''}" title="${safeText(hero.name)}${hero.nick?' · '+safeText(hero.nick):''}">`
+    +`<span class="rm-ph" aria-hidden="true"><img src="${DATA.icons[laneKey]||''}" alt=""></span>`
+    +`<img class="rm-shot" src="${shot}" alt="${safeText(hero.name)}" loading="lazy" decoding="async" width="300" height="324">`
+    +`<span class="rm-top"></span><span class="rm-frame"></span>`
+    +(tag?`<span class="rm-rl">${safeText(tag)}</span>`:'')
+    +`<span class="rm-copy"><span class="rm-nm">${safeText(hero.name)}</span>${nick}</span></button>`;
+}
+function bindRosterImages(){
+  $$('#rosterSecs .rm-shot').forEach(img=>{
+    const card=img.closest('.rm-card');
+    const reveal=()=>card.classList.add('loaded');
+    const fail=()=>{
+      const fallback=card.dataset.art;
+      if(fallback&&img.getAttribute('src')!==fallback){img.src=fallback;return;}
+      reveal();
+    };
+    if(img.complete&&img.naturalWidth)reveal();
+    else{img.addEventListener('load',reveal,{once:true});img.addEventListener('error',fail);}
+  });
+}
+function buildRoster(){
+  if(roster.built)return;
+  ui.rosterMenu.innerHTML=DATA.lanes.map((lane,i)=>
+    `<button type="button" class="rm-mi${i===0?' on':''}" data-k="${lane.key}"><img src="${DATA.icons[lane.key]||''}" alt=""><span class="nm">${safeText(lane.label)}</span><span class="ct">${lane.heroes.length} 位</span></button>`).join('');
+  ui.rosterSecs.innerHTML=DATA.lanes.map(lane=>
+    `<section class="rm-sec" id="rm-sec-${lane.key}" data-k="${lane.key}">`
+    +`<div class="rm-sec-head"><span class="cap"></span><img src="${DATA.icons[lane.key]||''}" alt=""><span class="nm">${safeText(lane.label)}</span><span class="ct">${lane.heroes.length} 位</span><span class="rule"></span></div>`
+    +`<div class="rm-grid">${lane.heroes.map(h=>rosterCard(h,lane.key)).join('')}</div></section>`).join('');
+  const names=new Set();
+  DATA.lanes.forEach(l=>l.heroes.forEach(h=>names.add(h.name)));
+  ui.rosterTotal.textContent=`${names.size} 位英雄 · ${DATA.lanes.length} 条命途`;
+  bindRosterImages();
+  ui.rosterMenu.querySelectorAll('.rm-mi').forEach(btn=>btn.addEventListener('click',()=>rosterScrollTo(btn.dataset.k)));
+  ui.rosterScroll.addEventListener('scroll',()=>{
+    if(roster.ticking)return;
+    roster.ticking=true;
+    requestAnimationFrame(()=>{
+      roster.ticking=false;
+      const pane=ui.rosterScroll,line=pane.scrollTop+90;
+      let cur=DATA.lanes[0].key;
+      DATA.lanes.forEach(l=>{const el=document.getElementById('rm-sec-'+l.key);if(el&&el.offsetTop<=line)cur=l.key;});
+      ui.rosterMenu.querySelectorAll('.rm-mi').forEach(b=>b.classList.toggle('on',b.dataset.k===cur));
+    });
+  });
+  roster.built=true;
+}
+function rosterScrollTo(key,instant){
+  const pane=ui.rosterScroll,el=document.getElementById('rm-sec-'+key);
+  if(!el)return;
+  const top=el.getBoundingClientRect().top-pane.getBoundingClientRect().top+pane.scrollTop-2;
+  pane.scrollTo({top,behavior:instant?'auto':'smooth'});
+  ui.rosterMenu.querySelectorAll('.rm-mi').forEach(b=>b.classList.toggle('on',b.dataset.k===key));
+}
+function openRoster(){
+  buildRoster();
+  if(roster.open)return;
+  roster.open=true;
+  ui.rosterMask.classList.add('on');
+  ui.rosterMask.setAttribute('aria-hidden','false');
+  ui.rosterScroll.scrollTop=0;
+  rosterScrollTo(DATA.lanes[0].key,true);
+}
+function closeRoster(){
+  if(!roster.open)return;
+  roster.open=false;
+  ui.rosterMask.classList.remove('on');
+  ui.rosterMask.setAttribute('aria-hidden','true');
+}
 function shuffle(list){const a=[...list];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function draw(){const pool=DATA.lanes.filter(l=>selected.has(l.key));if(!pool.length)return null;const lane=pool[Math.floor(Math.random()*pool.length)];return{lane,heroes:shuffle(lane.heroes).slice(0,5)};}
 function toast(msg){ui.toast.textContent=msg;ui.toast.classList.add('on');if(gsap)gsap.to(ui.toast,{duration:.25,opacity:1,y:0});setTimeout(()=>ui.toast.classList.remove('on'),1900);}
@@ -870,6 +1049,20 @@ function applySkinBackdrop(skin){
     ui.ambient.style.opacity='0';
   }
 }
+function skinOptionsFor(hero){
+  // 皮肤条最前面永远是「原始皮肤」：小图用英雄原始头像，封面用 oskin 海报
+  const original=hero?.original||{};
+  return [
+    {
+      title:'原始皮肤',
+      icon:original.icon||hero?.art||'',
+      poster:original.poster||'',
+      figure:original.figure||hero?.figure||'',
+      original:true,
+    },
+    ...((hero?.skins||[]).filter(s=>s.title)),
+  ];
+}
 function showHero(index,announce=true){
   if(announce)stopVoice();
   const {lane,heroes}=app.current;const hero=heroes[index];if(!hero)return;
@@ -881,12 +1074,15 @@ function showHero(index,announce=true){
   ui.heroLaneIcon.src=DATA.icons[lane.key]||'';ui.heroLaneIcon.alt=lane.label;
   ui.heroIndex.textContent=index===0?'本轮主将':`顺位英雄 · 第 ${index+1} 位`;
   if(ui.voiceChip){ui.voiceChip.style.display=defaultVoiceSource(hero)?'inline-flex':'none';setVoiceChipPlaying(false);}
-  const skins=(hero.skins||[]).filter(s=>s.title);app.skinOptions=skins;
+  const skins=skinOptionsFor(hero);app.skinOptions=skins;
+  // 皮肤顺序基本等于出品顺序，越靠后越新（语音也更好），默认落在最后一件
+  const start=Math.max(skins.length-1,0);
+  app.skinIndex=start;
   ui.skinList.innerHTML='';
   ui.skinBlock.style.display=skins.length?'grid':'none';
-  ui.skinName.textContent=skins[0]?.title||'默认外观';
+  ui.skinName.textContent=skins[start]?.title||'默认外观';
   skins.forEach((skin,i)=>{
-    const b=document.createElement('button');b.type='button';b.className='skin-chip'+(i===0?' active':'');b.title=skin.title;
+    const b=document.createElement('button');b.type='button';b.className='skin-chip'+(i===start?' active':'');b.title=skin.title;
     b.innerHTML=`<img src="${skin.icon||skin.poster||''}" alt="${safeText(skin.title)}" loading="lazy">`;
     b.addEventListener('click',()=>{
       app.skinIndex=i;$$('.skin-chip').forEach((c,j)=>c.classList.toggle('active',j===i));
@@ -896,7 +1092,7 @@ function showHero(index,announce=true){
     });
     ui.skinList.appendChild(b);
   });
-  applySkinBackdrop(skins[0]||null);updateHeroCardSelection();
+  applySkinBackdrop(skins[start]||null);updateHeroCardSelection();
   if(announce){const src=activeVoiceSource();if(src&&app.voiceEnabled)playVoice(src,true);}
 }
 function syncChromeSlots(){
@@ -1007,6 +1203,10 @@ function bindControls(){
     const src=activeVoiceSource();if(src)playVoice(src,true);
   });
   $('#fullscreenBtn').addEventListener('click',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});else document.exitFullscreen?.();});
+  ui.rosterEntry?.addEventListener('click',openRoster);
+  ui.rosterClose?.addEventListener('click',closeRoster);
+  ui.rosterMask?.addEventListener('click',e=>{if(e.target.id==='rosterMask')closeRoster();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&roster.open)closeRoster();});
 }
 async function startScene(){
   try{
@@ -1028,6 +1228,7 @@ async function loadData(){
 loadData().then(()=>{
   selected.clear();DATA.lanes.forEach(l=>selected.add(l.key));
   renderLanes();syncResultLanePool();updateVoiceToggle();syncChromeSlots();bindControls();startScene();
+  if(location.hash==='#roster')openRoster();
 }).catch(err=>{
   console.error(err);
   ui.loading.remove();$('#sceneFallback').style.display='block';

@@ -25,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "page"
+CARD_CACHE = ROOT / "data" / "cards"
 WEB_OUT = ROOT.parents[1] / "cloudflare" / "lanepick" / "dist"
 MARKER = "window.GACHA_DATA"
 SLOTS = ("__PAGE_DATA__", "__BOOT__", "/*__VENDOR__*/", "__FAVICON32__", "__FAVICON180__")
@@ -45,6 +46,9 @@ HEADERS = """\
   Cache-Control: public, max-age=604800
 
 /icons/*
+  Cache-Control: public, max-age=604800
+
+/cards/*
   Cache-Control: public, max-age=604800
 
 /icon-32.png
@@ -164,6 +168,17 @@ def compose_web(template: str, vendor_js: str, payload: dict, out_dir: Path, dry
         icons[key] = name
     slim["icons"] = icons
 
+    # 名录卡片图：构建期从官方 h_si 缩好的 300×324 WebP，缺图时页面回退到 art 立绘
+    card_files: dict[str, bytes] = {}
+    for lane in slim.get("lanes") or []:
+        for hero in lane.get("heroes") or []:
+            name = f"cards/{hero.get('id')}.webp"
+            path = CARD_CACHE / f"{hero.get('id')}.webp"
+            if not path.exists():
+                continue
+            card_files[name] = path.read_bytes()
+            hero["card"] = name
+
     app = template.split(APP_BEGIN, 1)[1].split(APP_END, 1)[0]
     data_js = json.dumps(slim, ensure_ascii=False, separators=(",", ":"))
 
@@ -190,7 +205,9 @@ def compose_web(template: str, vendor_js: str, payload: dict, out_dir: Path, dry
         raise SystemExit(f"[page] 网页版还有未替换的占位符：{'、'.join(leftovers)}")
 
     art_kb = sum(len(v) for v in art_files.values()) / 1024
+    card_kb = sum(len(v) for v in card_files.values()) / 1024
     print(f"[page] 数据 {len(data_js.encode())/1024:.0f} KB，拆分立绘/图标 {len(art_files)} 个共 {art_kb:.0f} KB")
+    print(f"[page] 名录卡片 {len(card_files)} 张共 {card_kb:.0f} KB（tools/build_cards.py 生成）")
 
     if dry_run:
         print("[page] dry-run，未写文件")
@@ -204,6 +221,10 @@ def compose_web(template: str, vendor_js: str, payload: dict, out_dir: Path, dry
     (out_dir / "data").mkdir(exist_ok=True)
     (out_dir / "data" / "lanes.json").write_text(data_js, encoding="utf-8", newline="\n")
     for name, raw in art_files.items():
+        path = out_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+    for name, raw in card_files.items():
         path = out_dir / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(raw)

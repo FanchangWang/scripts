@@ -30,6 +30,7 @@
 uv sync                                         # 建 .venv 并装依赖（Pillow）
 uv run lanepick fetch                           # 拉官方数据：data/raw.json + data/champions.json
 python tools/build_page_data.py --compose        # 生成 page/page_data.json 并合成 page/index.html
+python tools/build_cards.py                     # 名录卡片图 300×324 WebP（缓存 data/cards/，网页版用）
 uv run lanepick serve --page --port 8300         # 预览 http://127.0.0.1:8300/index.html
 python tools/build_page.py --dist                # 对外分发的正式产物 dist/index.html
 ```
@@ -62,15 +63,19 @@ python tools/release_latest.py --dry-run  # 只打印说明，不发布
 
 | 产物 | 命令 | 体积 | 用途 |
 | --- | --- | --- | --- |
-| 单文件 | `build_page.py --dist` | 2.6 MB 一个 HTML | 双击离线打开、发朋友、Release 附件 |
-| 网页版 | `build_page.py --web` | 骨架 40 KB + 数据 190 KB + vendor 819 KB + 立绘按需 | 部署到 Cloudflare |
+| 单文件 | `build_page.py --dist` | 2.7 MB 一个 HTML | 双击离线打开、发朋友、Release 附件 |
+| 网页版 | `build_page.py --web` | 骨架 40 KB + 数据 250 KB + vendor 819 KB + 名录卡片 2.1 MB + 立绘按需 | 部署到 Cloudflare |
 
 线上地址：<https://vs.guyuexuan.dpdns.org>
 
 网页版与单文件版的差别只在「数据怎么来」：
 
-- 单文件把数据、立绘、依赖全部内联，打开即用，代价是首屏要先下载 2.6 MB。
-- 网页版把 `page_data.json` 拆成 `data/lanes.json`（只留名字、皮肤地址和立绘路径）、`art/<gid>.webp`（103 张，抽到谁取谁）、`icons/<lane>.png`，`vendor.js` 与 `app.js` 变成独立文件，`index.html` 只剩骨架，首屏不再被图片和依赖堵住。
+- 单文件把数据、立绘、依赖全部内联，打开即用，代价是首屏要先下载 2.7 MB。
+- 网页版把 `page_data.json` 拆成 `data/lanes.json`（只留名字、皮肤地址和立绘路径）、`art/<gid>.webp`（103 张，抽到谁取谁）、`cards/<gid>.webp`（名录卡片 300×324，2.1 MB，弹窗打开才按需加载）、`icons/<lane>.png`，`vendor.js` 与 `app.js` 变成独立文件，`index.html` 只剩骨架，首屏不再被图片和依赖堵住。
+
+名录卡片图由 `tools/build_cards.py` 从官方 wiki 名录接口的 `h_si`（410×442 竖版立绘）下载后缩成 300×324 WebP，平均 20 KB；
+网页版写进数据字段 `card`，单文件版没有本地图，退回该接口 `thumb` 远程地址（懒加载，不进首屏）。
+`/cards/*` 在 `_headers` 里给了 7 天缓存。
 
 构建与发布：
 
@@ -84,19 +89,35 @@ cf deploy ./dist                        # 先 cf auth login
 `__PAGE_DATA__` 在网页版里换成空对象 + `data/lanes.json` 地址，`/*__VENDOR__*/` 换成 `<script src="/vendor.js" defer>`，
 app 脚本从内联改成 `/app.js`，favicon 从 data URI 改成 `/icon-32.png`、`/icon-180.png`。
 
+## 英雄名录
+
+首页计数行右侧有入口「查看英雄名录 →」，点开是暗金质感弹窗（垂直居中、宽度上限 1240px、高度上限 980px）：
+
+- 左栏固定五路菜单（图标 + 路名 + 人数），**不随右侧滚动**；右侧滚动时按分路分节高亮左侧对应项，点左侧某项则平滑定位到该分路第一节。
+- 右侧卡片 6 列（≤1200px 5 列、≤980px 4 列、≤720px 3 列且弹窗近全屏），每张是竖版立绘 + 角色名 + 称号同一行。
+- 卡片图懒加载，未加载完成前显示该分路的图标占位，加载完成淡入；图挂了回落 `data-art`。
+- 滚动条是弹窗内部自定义的 9px 暗金滚动条，`overscroll-behavior:contain`，不会带动整页滚动。
+- 关闭方式：右上「关闭 ESC」、点遮罩、按 ESC。`#roster` 可直接深链打开。
+
+## 结果页皮肤条
+
+每次抽到的主将都会列出皮肤，最前面固定是「原始皮肤」（头像用英雄原始头像，点击后整屏换成该英雄的 `poster` 原始海报，图坦卡蒙这类零皮肤英雄也能看）；
+默认选中**最后一件**皮肤——皮肤列表顺序基本等于出品顺序，越靠后语音与特效越新。
+
 ## 目录
 
 | 路径 | 说明 |
 | --- | --- |
 | `config/lanes.json` | **手动维护的分路名单，唯一分路依据**（写什么就是什么，顺序即抽卡池顺序） |
 | `page/template.html` | **页面骨架**：结构 / 样式 / 交互，数据位置留 `__PAGE_DATA__` 占位（改页面只改这里） |
-| `page/page_data.json` | **页面数据**：五路英雄、皮肤、图标、语音地址（生成物，可读可手改） |
+| `page/page_data.json` | **页面数据**：五路英雄、皮肤、原始皮肤、定位标签、图标、语音地址（生成物，可读可手改） |
 | `page/vendor.js` | Three.js 0.187 + postprocessing + GSAP 3.15 的打包结果（IIFE，挂在 `window` 上），构建时内联 |
 | `page/icon-32.png` / `icon-180.png` | favicon 与 apple-touch-icon 源图，构建时转 base64 内联 |
 | `page/index.html` | **预览成品**，模板＋数据合成而来，直接双击预览（勿手改） |
 | `dist/index.html` | **对外分发的正式产物**，`build_page.py --dist` 生成（git 忽略，可随时重建） |
-| `tools/build_page_data.py` | 源数据 ＋ 分路配置 → `page_data.json`（补拉立绘、压 WebP、内联语音），`--compose` 顺带合成 |
-| `tools/build_page.py` | `template.html` ＋ `page_data.json` ＋ `vendor.js` ＋ 图标 → `index.html`，`--check` 只校验 |
+| `tools/build_page_data.py` | 源数据 ＋ 分路配置 → `page_data.json`（补拉立绘、压 WebP、内联语音、并入 wiki 名录素材），`--compose` 顺带合成 |
+| `tools/build_cards.py` | 名录卡片图：官方 wiki `h_si` → `data/cards/<gid>.webp`（300×324，git 忽略），`--refresh` 重下 |
+| `tools/build_page.py` | `template.html` ＋ `page_data.json` ＋ `vendor.js` ＋ 图标 → `index.html`，`--web` 另把 `data/cards/` 复制到 `dist/cards/`，`--check` 只校验 |
 | `tools/build_vendor.mjs` | 升级 three / gsap 时重打 `page/vendor.js`（esbuild，需临时装 node 依赖） |
 | `tools/sync_lanes.py` | 按 `config/lanes.json` 重排 `page_data.json` 再合成页面，`--dry-run` 只打印 |
 | `tools/release_latest.py` | 把 `dist/index.html` 发成固定入口 Release（tag `lanepick-latest`），`--build` 先重建、`--dry-run` 只打印 |

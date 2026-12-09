@@ -32,7 +32,7 @@ from lanepick.imageops import (  # noqa: E402
     normalize_url,
 )
 from lanepick.lanes import load as load_lanes  # noqa: E402
-from lanepick.parse import load_heroes, load_voices  # noqa: E402
+from lanepick.parse import load_heroes, load_voices, load_wiki_assets  # noqa: E402
 
 from build_page import compose_file  # noqa: E402
 
@@ -55,7 +55,7 @@ def lane_icons() -> dict[str, str]:
     return icons
 
 
-def hero_item(hero, fetch: bool = True, refresh: bool = False) -> dict:
+def hero_item(hero, wiki: dict | None = None, fetch: bool = True, refresh: bool = False) -> dict:
     art = ""
     cached = art_file(hero.gid, ART_SIZE, paths.AVATAR_DIR)
     if cached.exists() and not refresh:
@@ -70,16 +70,30 @@ def hero_item(hero, fetch: bool = True, refresh: bool = False) -> dict:
             jpeg = ensure_avatar(hero.gid, hero.head, ART_SIZE, paths.AVATAR_DIR, refresh=refresh)
             art = data_uri(jpeg)
 
+    info = wiki or {}
+    # 原始皮肤：头像用接口的方形头像，封面用 oskin 海报（图坦卡蒙这类没皮肤的也有一张）
+    original = {
+        "title": "原始皮肤",
+        "icon": normalize_url(info.get("icon") or hero.head),
+        "poster": normalize_url(info.get("poster") or hero.skin_poster),
+        "figure": normalize_url(hero.figure),
+    }
+
     return {
         "id": hero.gid,
         "name": hero.name,
         "nick": hero.nick,
         "role": "/".join(hero.roles),
+        "roleTag": info.get("role_tag") or "",
         "skin": hero.skin_title,
         "art": art,
         "cover": normalize_url(hero.skin_poster),
         "portrait": normalize_url(hero.hlimg),
         "figure": normalize_url(hero.figure),
+        "original": original,
+        # 名录卡片图：网页版用构建期缩好的 cards/<id>.webp（由 build_page 填 card），
+        # 单文件版没有本地图，退回这张官方 410×442 名录图（懒加载，不进首屏）。
+        "thumb": normalize_url(info.get("thumb")),
         "skins": [
             {
                 "title": s["title"],
@@ -103,6 +117,8 @@ def main() -> int:
 
     heroes = load_heroes(paths.RAW_JSON)
     # 登场语音单独来自分类接口，按 gid 合并；没有的英雄就用空串（页面自动隐藏喇叭）
+    # 同一个接口还带方形头像 / 名录封面 / 原始皮肤海报，一起按 gid 合并
+    wiki = load_wiki_assets(paths.CHAMPS_JSON)
     voices = load_voices(paths.CHAMPS_JSON)
     for hero in heroes:
         hero.voice = normalize_url(voices.get(hero.gid, hero.voice))
@@ -111,13 +127,21 @@ def main() -> int:
     cache: dict[str, dict] = {}
     payload_lanes = []
     missing_art = []
+    missing_original = []
     for lane in lanes:
         items = []
         for hero in lane["heroes"]:
             if hero.gid not in cache:
-                cache[hero.gid] = hero_item(hero, fetch=not args.no_fetch, refresh=args.refresh)
+                cache[hero.gid] = hero_item(
+                    hero,
+                    wiki=wiki.get(hero.gid),
+                    fetch=not args.no_fetch,
+                    refresh=args.refresh,
+                )
                 if not cache[hero.gid]["art"]:
                     missing_art.append(hero.name)
+                if not cache[hero.gid]["original"]["poster"]:
+                    missing_original.append(hero.name)
             items.append(cache[hero.gid])
         payload_lanes.append(
             {
@@ -141,6 +165,8 @@ def main() -> int:
         print(f"[data]   {lane['label']:<4} {len(lane['heroes']):>3} 名")
     if missing_art:
         print(f"[data] ! {len(missing_art)} 位英雄没有立绘：{'、'.join(missing_art)}")
+    if missing_original:
+        print(f"[data] ! {len(missing_original)} 位英雄没有原始皮肤封面：{'、'.join(missing_original)}")
 
     out = Path(args.out)
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")

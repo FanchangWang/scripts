@@ -12,6 +12,7 @@ DATA_DIR = ROOT / "data"
 DIST_DIR = ROOT / "dist"
 PAGE_DIR = ROOT / "page"
 AVATAR_DIR = DATA_DIR / "avatars"
+CARD_DIR = DATA_DIR / "cards"
 
 RAW_JSON = DATA_DIR / "raw.json"
 CHAMPS_JSON = DATA_DIR / "champions.json"
@@ -21,5 +22,5 @@ TEMPLATE = Path(__file__).resolve().parent / "templates" / "page.html"
 TEXTURE = Path(__file__).resolve().parent / "templates" / "yun.jpg"
 LANE_ICON_DIR = Path(__file__).resolve().parent / "templates" / "lanes"
 
-for _d in (CONFIG_DIR, DATA_DIR, AVATAR_DIR):
+for _d in (CONFIG_DIR, DATA_DIR, AVATAR_DIR, CARD_DIR):
     _d.mkdir(parents=True, exist_ok=True)

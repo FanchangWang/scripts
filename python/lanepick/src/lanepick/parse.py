@@ -132,6 +132,40 @@ def dump_heroes(heroes: list[Hero], dest: Path) -> None:
     )
 
 
+WIKI_ORIGINAL_FALLBACK = "https://webcloudplt.oss.jjbisai.com/fw/c/100016/Poster/{gid}00.png"
+
+
+def load_wiki_assets(champs_path: Path) -> dict[str, dict]:
+    """从英雄名录接口（category/4/14）取三样封面素材，键为 ghid。
+
+    - ``icon``：方形英雄头像（h_h），做「原始皮肤」小图
+    - ``thumb``：名录竖版封面（h_si，410×442），做英雄名录卡片图
+    - ``poster``：原始皮肤海报（oskin），做结果页原始皮肤整屏封面
+    """
+    if not champs_path.exists():
+        print(f"[parse] 缺少 {champs_path.name}，本次构建不含名录封面（可运行 fetch 补上）")
+        return {}
+    raw = load_raw(champs_path)
+    assets: dict[str, dict] = {}
+    for blob in (raw.get("dict") or {}).values():
+        try:
+            payload = json.loads(blob).get("zh_CN") or {}
+        except (TypeError, ValueError):
+            continue
+        gid = str(payload.get("ghid") or "")
+        if not gid or gid in assets:
+            continue
+        poster = _first(payload.get("oskin"))
+        assets[gid] = {
+            "icon": _first(payload.get("h_h")),
+            "thumb": _first(payload.get("h_si")),
+            "poster": poster or WIKI_ORIGINAL_FALLBACK.format(gid=gid),
+            "role_tag": "/".join(_as_list(payload.get("role_t"))),
+        }
+    print(f"[parse] 名录素材 {len(assets)} 位英雄")
+    return assets
+
+
 VOICE_TITLE = "登场"
 
 

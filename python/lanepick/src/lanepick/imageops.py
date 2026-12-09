@@ -33,6 +33,11 @@ def _download(url: str, attempts: int = 3) -> bytes:
     raise RuntimeError(f"下载头像失败: {url} ({last})")
 
 
+def fetch_bytes(url: str) -> bytes:
+    """带重试的原始字节下载，给需要自己裁剪的调用方用。"""
+    return _download(url)
+
+
 def make_thumb(raw: bytes, size: int) -> bytes:
     img = Image.open(io.BytesIO(raw))
     img = ImageOps.exif_transpose(img)

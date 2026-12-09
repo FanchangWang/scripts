@@ -27,10 +27,11 @@
 ```
 dist/
 ├── index.html      骨架（约 40 KB，直接可渲染）
-├── app.js          交互逻辑（约 33 KB）
+├── app.js          交互逻辑（约 38 KB）
 ├── vendor.js       three + gsap，缓存一年（约 819 KB，brotli 后约 216 KB）
-├── data/lanes.json 五路英雄与皮肤地址（约 190 KB，brotli 后约 35 KB）
+├── data/lanes.json 五路英雄、皮肤、原始皮肤与名录地址（约 250 KB，brotli 后约 45 KB）
 ├── art/<gid>.webp  103 张立绘，抽到谁取谁（单张约 8 KB）
+├── cards/<gid>.webp 103 张名录卡片 300×324（单张约 20 KB，共 2.1 MB，打开名录才按需加载）
 ├── icons/<lane>.png 五个分路图标
 ├── icon-32.png / icon-180.png
 └── _headers        缓存策略（静态资源长缓存，HTML 不缓存）
@@ -44,7 +45,8 @@ dist/
 # 数据有更新时先重建数据，再出网页版
 uv run lanepick fetch
 python tools/build_page_data.py --compose
-python tools/build_page.py --web          # 输出到 cloudflare/lanepick/dist
+python tools/build_cards.py               # 名录卡片图缓存（data/cards/，103 张约 2 MB）
+python tools/build_page.py --web          # 输出到 cloudflare/lanepick/dist（含 cards/）
 ```
 
 回到本目录部署：
@@ -66,7 +68,7 @@ npm run serve                 # http://127.0.0.1:8301/
 
 `_headers` 交给 Cloudflare 静态资源处理，规则是：
 
-- `vendor.js`、`art/`、`icons/`、站点图标：长缓存（vendor 一年 immutable，图片一周）。
+- `vendor.js`、`art/`、`cards/`、`icons/`、站点图标：长缓存（vendor 一年 immutable，图片一周）。
 - `data/lanes.json`：5 分钟，改分路后很快生效。
 - `index.html`、`app.js`：不缓存，浏览器每次回源校验（304 很便宜）。
 

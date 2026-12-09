@@ -3,6 +3,7 @@ data/raw.json
 data/champions.json
 data/heroes.json
 data/avatars/
+data/cards/
 
 # 产物目录（python/.gitignore 已忽略 dist/，这里显式声明以免误提交）
 dist/
