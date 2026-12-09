@@ -152,6 +152,28 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .loading-mark span{font-size:21px;animation:loadspin 3s linear infinite reverse}
 .loading-copy{margin-top:18px;text-align:center;font-size:9px;letter-spacing:.3em;color:#8995ae}
 @keyframes loadspin{to{transform:rotate(360deg)}}
+.load-shell{width:min(86vw,520px);display:flex;flex-direction:column;align-items:center;gap:20px;padding:34px 32px 28px;border:1px solid rgba(222,196,140,.13);border-radius:6px;background:radial-gradient(circle at 50% 0%,rgba(23,34,58,.82),rgba(7,11,24,.92) 62%);box-shadow:0 24px 70px rgba(0,0,0,.55),inset 0 1px rgba(255,240,205,.05)}
+.load-title{font-family:var(--serif);font-size:13px;letter-spacing:.42em;color:#e6d3ab;text-align:center;padding-left:.42em}
+.load-total{display:flex;align-items:baseline;justify-content:center;gap:2px;margin-top:6px;font-family:var(--serif);color:#f2dcb4;font-variant-numeric:tabular-nums}
+.load-total b{font-size:34px;font-weight:600;letter-spacing:.04em;line-height:1;text-shadow:0 0 22px rgba(226,187,116,.28)}
+.load-total span{font-size:12px;letter-spacing:.2em;color:rgba(226,197,150,.6)}
+.load-list{width:100%;display:flex;flex-direction:column;gap:13px;margin-top:4px}
+.load-row{display:grid;grid-template-columns:1fr 152px 40px;align-items:center;gap:12px;opacity:.72;transition:opacity .35s}
+.load-row.on{opacity:1}
+.load-row.done .load-name{color:rgba(233,222,197,.92)}
+.load-name{font-family:var(--serif);font-size:11px;letter-spacing:.18em;color:rgba(236,228,208,.86);white-space:nowrap}
+.load-name em{display:block;font-family:var(--sans);font-style:normal;font-size:9px;letter-spacing:.16em;color:rgba(150,164,190,.5);margin-top:3px}
+.load-track{position:relative;height:2px;background:rgba(219,212,190,.11);overflow:hidden}
+.load-track i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(196,150,88,.42),rgba(243,216,158,.95));box-shadow:0 0 9px rgba(226,183,113,.55);transition:width .28s ease}
+.load-row.done .load-track i{background:linear-gradient(90deg,rgba(148,196,160,.45),rgba(198,236,209,.9));box-shadow:0 0 9px rgba(160,214,178,.42)}
+.load-pct{text-align:right;font-size:10px;font-variant-numeric:tabular-nums;letter-spacing:.06em;color:rgba(232,214,172,.66)}
+.load-row.done .load-pct{color:rgba(170,222,190,.82)}
+.load-hint{font-size:9px;letter-spacing:.3em;color:rgba(133,147,173,.62);padding-left:.3em}
+@media(max-width:650px){
+ .load-shell{width:88vw;padding:26px 20px 22px;gap:16px}
+ .load-row{grid-template-columns:1fr 62px 32px;gap:8px}
+ .load-total b{font-size:28px}
+}
 @media(max-width:900px){
  .topbar{height:70px;padding:17px 20px}.build-tag{display:none}
  .hero-heading{top:10vh}.hero-heading h1{font-size:40px}
@@ -284,12 +306,160 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 }
 
 </style>
-<!-- 3D / 动画依赖：由 tools/build_page.py 把 page/vendor.js 内联到这里，页面不再依赖 CDN。 -->
+<!-- 3D / 动画依赖：单文件版由 tools/build_page.py 把 page/vendor.js 内联到这里；
+     网页版换成由下面的加载器按进度拉取并注入，页面始终不依赖 CDN。 -->
 <script>/*__VENDOR__*/</script>
+<script>
+window.GACHA_BOOT = __BOOT__;
+</script>
+<script>
+/* ---------------- 召唤阵加载器 ----------------
+   把「等待」拆成看得见的构件：阵基（3D 引擎）、命运（英雄名册）、符印（分路星图）、
+   咒脉（交互咒文）、星辉（法阵显形）。前四项按真实字节/图片计数推进，最后一项由场景初始化分步上报。
+   网页版还负责按序注入 vendor.js 与 app.js（都是先拉到内存再执行，因此下载过程可见）。 */
+(function(){
+  const BOOT = window.GACHA_BOOT || {mode:'inline'};
+  const SPEC = [
+    {k:'core',   name:'阵基 · 玄枢', hint:'3D 引擎',   w:46},
+    {k:'destiny',name:'命运 · 星轨', hint:'英雄名册',   w:20},
+    {k:'sigil',  name:'符印 · 五道', hint:'分路星图',   w:10},
+    {k:'weave',  name:'咒脉 · 织纹', hint:'交互咒文',   w:8},
+    {k:'scene',  name:'星辉 · 法阵', hint:'召唤阵显形', w:16}
+  ];
+  const WEIGHT = SPEC.reduce((a,s)=>a+s.w,0);
+  const pct = {}; SPEC.forEach(s=>{pct[s.k]=0;});
+  const nodes = {};
+  let totalEl = null;
+
+  function buildRows(){
+    if(nodes.core) return;
+    const list = document.getElementById('loadList');
+    if(!list) return;
+    totalEl = document.getElementById('loadTotal');
+    SPEC.forEach(s=>{
+      const row = document.createElement('div');
+      row.className = 'load-row';
+      row.innerHTML = '<span class="load-name">'+s.name+'<em>'+s.hint+'</em></span>'
+        + '<span class="load-track"><i></i></span><span class="load-pct">0%</span>';
+      list.appendChild(row);
+      nodes[s.k] = {row, bar:row.querySelector('i'), num:row.querySelector('.load-pct')};
+    });
+    SPEC.forEach(s=>paint(s.k));
+    paintTotal();
+  }
+  function paint(k){
+    const n = nodes[k]; if(!n) return;
+    const p = pct[k];
+    n.bar.style.width = (p*100).toFixed(1)+'%';
+    n.num.textContent = Math.round(p*100)+'%';
+    n.row.classList.toggle('on', p > 0);
+    n.row.classList.toggle('done', p >= 1);
+  }
+  function paintTotal(){
+    if(!totalEl) return;
+    let acc = 0; SPEC.forEach(s=>{acc += s.w*pct[s.k];});
+    totalEl.textContent = String(Math.round(acc/WEIGHT*100));
+  }
+  function step(k, p){
+    if(!(k in pct)) return;
+    p = Math.max(0, Math.min(1, p));
+    if(p <= pct[k]) return;
+    pct[k] = p; buildRows(); paint(k); paintTotal();
+  }
+  window.__LOAD_STEP = step;
+  window.__LOAD_SCENE = function(p){ step('scene', p); };
+  window.__LOAD_FAIL = function(message){
+    const l = document.getElementById('loading');
+    if(l){ l.style.opacity='0'; setTimeout(()=>l.remove(), 600); }
+    const f = document.getElementById('sceneFallback'); if(f) f.style.display='block';
+    console.error(message);
+  };
+
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildRows, {once:true});
+  else buildRows();
+
+  if(BOOT.mode !== 'web'){
+    // 单文件版：引擎、数据、咒文都在本文件里，符印是内联 data URI，直接视为就位。
+    ['core','destiny','sigil','weave'].forEach(k=>step(k,1));
+    return;
+  }
+
+  const SIZES = BOOT.sizes || {};
+  function stream(url, key, expect){
+    return fetch(url).then(res=>{
+      if(!res.ok) throw new Error(url+' HTTP '+res.status);
+      const reader = res.body.getReader();
+      const chunks = []; let got = 0;
+      const pump = () => reader.read().then(({done, value})=>{
+        if(done){ step(key, .97); return new Blob(chunks, {type:'text/javascript'}); }
+        chunks.push(value); got += value.length;
+        step(key, expect ? Math.min(.95, got/expect*.95) : .5);
+        return pump();
+      });
+      return pump();
+    });
+  }
+  function execScript(blob){
+    return new Promise((resolve, reject)=>{
+      const url = URL.createObjectURL(blob);
+      const el = document.createElement('script');
+      el.src = url;
+      el.onload = ()=>{ URL.revokeObjectURL(url); resolve(); };
+      el.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error('脚本执行失败')); };
+      document.head.appendChild(el);
+    });
+  }
+  function loadSigils(){
+    const icons = (window.GACHA_DATA && window.GACHA_DATA.icons) || {};
+    const keys = Object.keys(icons);
+    if(!keys.length){ step('sigil', 1); return Promise.resolve(); }
+    let done = 0;
+    return Promise.all(keys.map(k=>new Promise(resolve=>{
+      const img = new Image();
+      const tick = ()=>{ done += 1; step('sigil', done/keys.length); resolve(); };
+      img.onload = tick; img.onerror = tick;
+      img.src = icons[k];
+    })));
+  }
+  const domReady = new Promise(resolve=>{
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', resolve, {once:true});
+    else resolve();
+  });
+
+  // 三条流并行下载，谁先到都不影响顺序：vendor 执行完才执行 app。
+  const vendorP = stream('/vendor.js', 'core', SIZES.vendor);
+  const appP = stream('/app.js', 'weave', SIZES.app);
+  const dataP = stream('/data/lanes.json', 'destiny', SIZES.data).then(async blob=>{
+    const json = JSON.parse(await blob.text());
+    window.GACHA_DATA = json;
+    step('destiny', 1);
+    return json;
+  });
+  Promise.all([vendorP, appP, dataP, domReady]).then(async ([vendorBlob, appBlob])=>{
+    await execScript(vendorBlob); step('core', 1);
+    await loadSigils();
+    await execScript(appBlob); step('weave', 1);
+  }).catch(err=>{
+    console.error(err);
+    window.__LOAD_FAIL('召唤阵构件加载失败：'+(err && err.message || err));
+    if(window.toast) window.toast('召唤阵构件加载失败，请刷新重试');
+  });
+})();
+</script>
 </head>
 <body>
 <div id="sceneMount"><div id="sceneFallback"></div></div>
-<div id="loading"><div><div class="loading-mark"><span>✦</span></div><div class="loading-copy">正在凝聚星辉</div></div></div>
+<div id="loading">
+  <div class="load-shell">
+    <div class="loading-mark"><span>✦</span></div>
+    <div>
+      <div class="load-title">正在凝聚星辉</div>
+      <div class="load-total"><b id="loadTotal">0</b><span>%</span></div>
+    </div>
+    <div class="load-list" id="loadList"></div>
+    <div class="load-hint">召唤阵构件正在就位</div>
+  </div>
+</div>
 <div id="ui">
   <header class="topbar">
     <div class="brand"><div class="brand-mark"><span>✦</span></div><div class="brand-copy"><div class="brand-cn">曙光英雄</div><div class="brand-en">英雄召唤 · 命运回应</div></div></div>
@@ -341,12 +511,6 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 <script>
 (function(){function fallback(){const l=document.getElementById('loading');if(l){l.style.opacity='0';setTimeout(()=>l.remove(),650);}const f=document.getElementById('sceneFallback');if(f)f.style.display='block';}window.addEventListener('error',e=>{if(e.message||e.target?.tagName==='SCRIPT')fallback();},true);window.addEventListener('unhandledrejection',fallback);})();
 window.GACHA_DATA = __PAGE_DATA__;
-window.GACHA_DATA_URL = "__DATA_URL__";
-/* 网页版：数据请求在 head 阶段就和 vendor.js 并行发出，不再等 app.js 执行完才开始拉。
-   单文件版 GACHA_DATA_URL 为空，这里不产生任何请求。 */
-window.GACHA_DATA_PROMISE = window.GACHA_DATA_URL
-  ? fetch(window.GACHA_DATA_URL, {cache:'no-cache'}).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-  : null;
 </script>
 <script id="app">/*__APP_BEGIN__*/
 const THREE = window.THREE;
@@ -498,18 +662,27 @@ function buildBurst(){
   burstPoints=new THREE.Points(geo,mat);burstPoints.visible=false;scene.add(burstPoints);burstBase=positions;burstVel=velocity;burstSizes=sizes;
   burstShock=new THREE.Mesh(new THREE.TorusGeometry(1,.018,8,160),new THREE.MeshBasicMaterial({color:0xffe7b0,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));burstShock.visible=false;scene.add(burstShock);
 }
-function initScene(){
+const nextFrame=()=>new Promise(r=>requestAnimationFrame(()=>r()));
+async function initScene(){
+  // 分步上报进度：着色器与几何体都在主线程同步做，中间让出帧，加载页的百分比才能逐格跳动。
+  const step=window.__LOAD_SCENE||(()=>{});
+  step(.12);
   scene=new THREE.Scene();scene.background=new THREE.Color(0x070b18);scene.fog=new THREE.FogExp2(0x090f22,.012);
   camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,120);camera.position.set(0,0,10.5);camera.lookAt(0,0,0);
   renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.55));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;
   mount.insertBefore(renderer.domElement,mount.firstChild);$('#sceneFallback').style.display='none';
   scene.add(new THREE.AmbientLight(0x7d9bbf,.55));const key=new THREE.PointLight(0xffd49a,13,20,2);key.position.set(0,1.2,4);scene.add(key);const rim=new THREE.PointLight(0x43c5e0,8,26,2);rim.position.set(-4,-2,-1);scene.add(rim);
-  worldRoot=new THREE.Group();scene.add(worldRoot);addStars();buildSigil();buildWarpLines();buildBurst();
+  step(.36);await nextFrame();
+  worldRoot=new THREE.Group();scene.add(worldRoot);addStars();buildSigil();
+  step(.62);await nextFrame();
+  buildWarpLines();buildBurst();
   composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.20,.32,.68);composer.addPass(bloom);composer.addPass(new OutputPass());
+  step(.86);await nextFrame();
   window.addEventListener('resize',resizeScene,{passive:true});
   window.addEventListener('resize',()=>{if(app.current)fitPoster();},{passive:true});
   animate();
+  step(1);
 }
 function resizeScene(){
   if(!renderer)return;const w=innerWidth,h=innerHeight;camera.aspect=w/h;camera.fov=w<650?48:42;camera.updateProjectionMatrix();renderer.setSize(w,h);composer.setSize(w,h);bloom.setSize(w,h);
@@ -835,10 +1008,10 @@ function bindControls(){
   });
   $('#fullscreenBtn').addEventListener('click',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});else document.exitFullscreen?.();});
 }
-function startScene(){
+async function startScene(){
   try{
     if(!gsap)throw new Error('GSAP did not load');
-    initScene();
+    await initScene();
     ui.loading.style.opacity='0';setTimeout(()=>ui.loading.remove(),650);
   }catch(err){
     console.error(err);ui.loading.remove();$('#sceneFallback').style.display='block';toast('召唤场景初始化失败，请检查浏览器图形加速设置');
@@ -848,10 +1021,7 @@ function startScene(){
    里面只有名字、皮肤地址和「立绘按 gid 单独取」的路径，几十 KB，不再阻塞首屏。 */
 async function loadData(){
   if((DATA.lanes||[]).length)return;
-  if(window.GACHA_DATA_PROMISE){Object.assign(DATA,await window.GACHA_DATA_PROMISE);return;}
-  const url=window.GACHA_DATA_URL;
-  if(!url)throw new Error('没有可用的数据源');
-  const res=await fetch(url,{cache:'no-cache'});
+  const res=await fetch('data/lanes.json',{cache:'no-cache'});
   if(!res.ok)throw new Error(`数据加载失败（HTTP ${res.status}）`);
   Object.assign(DATA,await res.json());
 }

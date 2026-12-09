@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "page"
 WEB_OUT = ROOT.parents[1] / "cloudflare" / "lanepick" / "dist"
 MARKER = "window.GACHA_DATA"
-SLOTS = ("__PAGE_DATA__", "__DATA_URL__", "/*__VENDOR__*/", "__FAVICON32__", "__FAVICON180__")
+SLOTS = ("__PAGE_DATA__", "__BOOT__", "/*__VENDOR__*/", "__FAVICON32__", "__FAVICON180__")
 APP_BEGIN = "/*__APP_BEGIN__*/"
 APP_END = "/*__APP_END__*/"
 APP_BLOCK = re.compile(
@@ -118,7 +118,7 @@ def compose(template: str, vendor_js: str, payload: dict, out_path: Path, dry_ru
 
     html = (
         template.replace("__PAGE_DATA__", json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-        .replace("__DATA_URL__", "")
+        .replace("__BOOT__", json.dumps({"mode": "inline"}, ensure_ascii=False))
         .replace("/*__VENDOR__*/", vendor_js)
         .replace(APP_BEGIN, "")
         .replace(APP_END, "")
@@ -165,20 +165,30 @@ def compose_web(template: str, vendor_js: str, payload: dict, out_dir: Path, dry
     slim["icons"] = icons
 
     app = template.split(APP_BEGIN, 1)[1].split(APP_END, 1)[0]
+    data_js = json.dumps(slim, ensure_ascii=False, separators=(",", ":"))
+
+    # 加载页按真实字节推进，所以把三个网络资源的解码后大小写进 BOOT，浏览器用它当分母。
+    boot = {
+        "mode": "web",
+        "sizes": {
+            "vendor": len(vendor_js.encode()),
+            "app": len(app.encode()),
+            "data": len(data_js.encode()),
+        },
+    }
     html = (
-        template.replace("__PAGE_DATA__", json.dumps({"lanes": [], "icons": {}}, ensure_ascii=False))
-        .replace("__DATA_URL__", "data/lanes.json")
-        .replace("<script>/*__VENDOR__*/</script>", '<script src="/vendor.js" defer></script>')
+        template.replace("__PAGE_DATA__", "(window.GACHA_DATA||{lanes:[],icons:{}})")
+        .replace("__BOOT__", json.dumps(boot, ensure_ascii=False))
+        .replace("<script>/*__VENDOR__*/</script>", "<!-- vendor.js 由页头加载器按进度注入 -->")
         .replace("__FAVICON32__", "/icon-32.png")
         .replace("__FAVICON180__", "/icon-180.png")
     )
-    html = APP_BLOCK.sub('<script src="/app.js" defer></script>', html)
+    html = APP_BLOCK.sub("<!-- app.js 由页头加载器在 vendor 之后注入 -->", html)
 
-    leftovers = [s for s in ("__PAGE_DATA__", "__DATA_URL__", "/*__VENDOR__*/", APP_BEGIN, APP_END) if s in html]
+    leftovers = [s for s in ("__PAGE_DATA__", "__BOOT__", "/*__VENDOR__*/", APP_BEGIN, APP_END) if s in html]
     if leftovers:
         raise SystemExit(f"[page] 网页版还有未替换的占位符：{'、'.join(leftovers)}")
 
-    data_js = json.dumps(slim, ensure_ascii=False, separators=(",", ":"))
     art_kb = sum(len(v) for v in art_files.values()) / 1024
     print(f"[page] 数据 {len(data_js.encode())/1024:.0f} KB，拆分立绘/图标 {len(art_files)} 个共 {art_kb:.0f} KB")
 
