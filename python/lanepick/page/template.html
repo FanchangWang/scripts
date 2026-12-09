@@ -88,7 +88,8 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .summon-btn:hover:before{transform:translateX(130%)}
 .summon-btn:active{transform:translateY(0) scale(.99)}
 .summon-btn:disabled{opacity:.5;cursor:wait;filter:grayscale(.4)}
-.summon-btn .arrow{font-family:var(--sans);font-size:18px;line-height:1}
+.summon-btn .arrow{width:20px;height:20px;flex:none;fill:currentColor;opacity:.9;transition:transform .25s,opacity .25s}
+.summon-btn:hover .arrow{opacity:1;transform:scale(1.08)}
 .home-footnote{position:absolute;bottom:9px;font-size:8px;letter-spacing:.17em;color:rgba(138,149,178,.48);pointer-events:none}
 /* result screen */
 .results{position:absolute;inset:0;pointer-events:auto;display:none;opacity:0;overflow:hidden}
@@ -206,6 +207,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .topbar.result-mode{opacity:0;pointer-events:none;transition:opacity .28s ease}
 .result-mark{display:flex;align-items:center;gap:10px;height:46px;padding:0 15px;border:1px solid rgba(218,215,202,.13);border-radius:5px;background:rgba(5,10,23,.42);backdrop-filter:blur(12px);box-shadow:0 8px 26px rgba(0,0,0,.12)}
 .result-mark-icon{display:grid;place-items:center;width:30px;height:30px;border:1px solid rgba(237,205,141,.42);border-radius:50%;color:#e8c98c;font-size:16px}
+.result-mark-icon svg{display:block;width:15px;height:15px;fill:currentColor}
 .result-mark strong,.result-mark small{display:block}
 .result-mark strong{font-family:var(--serif);font-size:14px;letter-spacing:.16em;color:#f0dfbb}
 .result-mark small{margin-top:3px;font-size:9px;letter-spacing:.1em;color:#9daac0}
@@ -214,7 +216,8 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .result-back{cursor:pointer;font-family:inherit;min-height:46px;height:46px;transition:.22s}
 .result-back:hover{border-color:rgba(242,214,154,.5);background:rgba(16,24,46,.62)}
 .result-back strong{letter-spacing:.18em}
-.result-back .result-mark-icon{font-family:var(--sans);font-size:15px;line-height:1}
+.result-back .result-mark-icon{width:18px;height:18px;border:0;border-radius:0;background:none;line-height:1}
+.result-back .result-mark-icon svg{width:18px;height:18px}
 .result-pool{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid rgba(218,215,202,.13);border-radius:5px;background:rgba(5,10,23,.42);backdrop-filter:blur(12px)}
 .pool-title{font-size:9px;letter-spacing:.08em;color:#aab5c9;white-space:nowrap}
 .pool-lane-icons{display:flex;align-items:center;gap:5px}
@@ -223,6 +226,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .pool-lane-btn.selected{opacity:1;filter:none;border-color:rgba(232,202,145,.65);background:rgba(176,135,76,.18);box-shadow:0 0 13px rgba(225,183,112,.14)}
 .pool-lane-btn:hover{transform:translateY(-2px);opacity:1}
 .result-again{height:44px;min-width:154px;padding:0 18px;font-size:11px;letter-spacing:.12em}
+.result-again .arrow{width:16px;height:16px}
 .result-content{position:absolute;z-index:2;left:clamp(24px,8vw,138px);right:clamp(24px,7vw,118px);top:30%;bottom:26%;display:flex;align-items:flex-end;pointer-events:none}
 .hero-copy{width:100%;padding:0 6px;border:0;background:none;box-shadow:none;backdrop-filter:none;pointer-events:auto}
 .hero-eyebrow{display:flex;align-items:center;gap:10px;color:#d0bb91;font-size:10px;letter-spacing:.2em}
@@ -240,8 +244,8 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 @keyframes voiceWave{0%,100%{opacity:.22}45%{opacity:1}}
 @keyframes voicePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
 .hero-name{margin:0;color:#fff0d2;font-family:var(--serif);font-size:clamp(48px,6.2vw,88px);font-weight:600;line-height:1.05;letter-spacing:.12em;text-shadow:0 5px 28px rgba(0,0,0,.82)}
-.hero-lane-badge{display:inline-flex;align-items:center;gap:9px;height:46px;padding:0 13px;border:1px solid rgba(218,215,202,.13);border-radius:5px;background:rgba(5,10,23,.42);backdrop-filter:blur(12px)}
-.hero-lane-badge img{width:21px;height:21px;object-fit:contain;filter:drop-shadow(0 0 5px rgba(226,192,132,.3))}
+.hero-lane-badge{display:inline-flex;align-items:center;gap:10px;height:46px;padding:0 13px;border:1px solid rgba(218,215,202,.13);border-radius:5px;background:rgba(5,10,23,.42);backdrop-filter:blur(12px)}
+.hero-lane-badge img{box-sizing:border-box;width:31px;height:31px;padding:5px;border:1px solid rgba(232,202,145,.55);border-radius:50%;background:rgba(16,25,47,.62);object-fit:contain;box-shadow:0 0 13px rgba(225,183,112,.14)}
 .hero-lane-badge span{font-size:15px;letter-spacing:.13em;color:#f1d8a8;white-space:nowrap}
 .hero-role-line{display:flex;align-items:center;gap:8px;margin-top:20px;color:#eadcb8;font-size:12px;letter-spacing:.16em;text-shadow:0 1px 3px rgba(0,0,0,.9),0 3px 14px rgba(0,0,0,.85)}
 .role-separator{color:#75839d}
@@ -269,15 +273,16 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .hero-card.active:after{content:"当前展示";position:absolute;right:8px;top:8px;padding:4px 6px;border-radius:2px;background:rgba(173,128,64,.88);color:#fff2d6;font-size:8px;letter-spacing:.08em}
 .hero-card-copy{position:absolute;left:12px;right:12px;bottom:10px;display:grid;gap:4px;text-shadow:0 2px 10px rgba(0,0,0,.92)}
 .hero-card-no{font-size:8px;letter-spacing:.15em;color:#e3c28c}
-.hero-card-name{font-family:var(--serif);font-size:14px;color:#fff0d5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hero-card-role{font-size:9px;color:#b6c0d0}
+.hero-card-name{display:flex;align-items:baseline;gap:5px;font-family:var(--serif);font-size:14px;color:#fff0d5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hero-card-name b{font-weight:400;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-card-name em{font-style:normal;flex:0 1 auto;min-width:0;font-family:var(--sans);font-size:9px;letter-spacing:.02em;color:#cbb98f;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:980px){
  .result-content{left:28px;right:28px;top:26%;bottom:28%}.hero-copy{width:100%;padding:0 4px}.hero-name{font-size:clamp(42px,7vw,68px)}.roster-dock{left:24px;right:24px}.hero-card{height:104px}.hero-card-name{font-size:12px}.result-top{left:22px;right:22px}.result-pool{gap:7px}.pool-title{display:none}
 }
 @media(max-width:650px){
  .topbar{height:64px;padding:12px 14px}.brand{gap:9px}.brand-mark{width:29px;height:29px;font-size:16px}.brand-cn{font-size:13px}.brand-en{font-size:7px}.top-actions{gap:6px}.build-tag{display:none}.voice-toggle{min-height:34px;padding:0 9px;font-size:9px;gap:6px}.voice-toggle-dot{width:6px;height:6px}.icon-btn{width:34px;height:34px}
  .results{overflow-y:auto;overscroll-behavior:contain}.result-top{position:absolute;top:70px;left:14px;right:14px;align-items:flex-start;gap:8px}.result-mark{padding:6px 8px;gap:7px}.result-mark-icon{width:25px;height:25px;font-size:13px}.result-mark strong{font-size:11px}.result-mark small{font-size:8px}.result-top-actions{gap:6px;align-items:flex-end;flex-direction:column}.result-pool{padding:4px 6px}.pool-lane-btn{width:25px;height:25px}.pool-lane-btn img{width:18px;height:18px}.result-again{height:36px;min-width:118px;padding:0 10px;font-size:10px}
- .result-content{position:relative;left:auto;right:auto;top:auto;bottom:auto;min-height:0;padding:170px 14px 20px;display:block}.hero-copy{width:100%;padding:17px 16px 16px;background:linear-gradient(110deg,rgba(5,10,24,.78),rgba(7,12,27,.58));backdrop-filter:blur(8px)}.hero-name{font-size:clamp(38px,11vw,56px);letter-spacing:.08em}.hero-title-row{gap:10px;margin-top:10px}.hero-lane-badge{min-height:32px;padding:4px 8px;gap:5px}.hero-lane-badge img{width:21px;height:21px}.hero-lane-badge span{font-size:11px}.hero-role-line{font-size:10px;margin-top:10px}.hero-desc{font-size:12px;margin:13px 0 14px}.skin-list{gap:6px;flex-wrap:wrap;overflow:visible;padding-bottom:0}.skin-chip{padding:0;font-size:9px}.voice-btn{margin-top:12px}
+ .result-content{position:relative;left:auto;right:auto;top:auto;bottom:auto;min-height:0;padding:170px 14px 20px;display:block}.hero-copy{width:100%;padding:17px 16px 16px;background:linear-gradient(110deg,rgba(5,10,24,.78),rgba(7,12,27,.58));backdrop-filter:blur(8px)}.hero-name{font-size:clamp(38px,11vw,56px);letter-spacing:.08em}.hero-title-row{gap:10px;margin-top:10px}.hero-lane-badge{min-height:32px;padding:4px 8px;gap:6px}.hero-lane-badge img{width:27px;height:27px;padding:4px}.hero-lane-badge span{font-size:11px}.hero-role-line{font-size:10px;margin-top:10px}.hero-desc{font-size:12px;margin:13px 0 14px}.skin-list{gap:6px;flex-wrap:wrap;overflow:visible;padding-bottom:0}.skin-chip{padding:0;font-size:9px}.voice-btn{margin-top:12px}
  .roster-dock{position:relative;left:auto;right:auto;bottom:auto;margin:0 14px 24px}.roster-head{align-items:flex-end}.roster-title{font-size:11px}.roster-note{font-size:8px;text-align:right}.roster-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.hero-card{height:100px}.hero-card:last-child{grid-column:span 2}.hero-card-name{font-size:13px}
 }
 
@@ -298,9 +303,6 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .hero-card-copy{z-index:1;}
 .hero-card.active{border:1px solid #e6c58e;outline:1px solid rgba(255,230,183,.22);outline-offset:-1px;box-shadow:inset 0 0 0 1px rgba(255,230,183,.2),0 0 22px rgba(221,177,103,.18);}
 .hero-card.active:after{z-index:2;}
-.hero-card-name{display:flex;align-items:baseline;gap:6px;}
-.hero-card-name b{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.hero-card-name em{font-style:normal;flex:0 0 auto;font-family:var(--sans);font-size:9px;letter-spacing:.02em;color:#cbb98f;opacity:.92;}
 @media(max-width:650px){
  .voice-toggle{min-height:34px;padding:0 9px;font-size:9px;gap:6px}
 }
@@ -309,7 +311,7 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .pool-count{display:flex;align-items:center;flex-wrap:wrap;gap:0}
 .roster-entry{display:inline-flex;align-items:center;gap:7px;margin-left:14px;padding:1px 0 1px 13px;border:0;border-left:1px solid rgba(221,205,166,.26);background:none;color:#c9a86f;font:inherit;font-size:11px;letter-spacing:.14em;pointer-events:auto;transition:.2s}
 .roster-entry b{font-weight:400;letter-spacing:.12em}
-.roster-entry .arw{transition:transform .22s}
+.roster-entry .arw{width:15px;height:15px;flex:none;fill:currentColor;transition:transform .22s}
 .roster-entry:hover{color:#f6e2b6;text-shadow:0 0 14px rgba(242,214,154,.45)}
 .roster-entry:hover .arw{transform:translateX(3px)}
 
@@ -562,7 +564,7 @@ window.GACHA_BOOT = __BOOT__;
     <div class="bottom-dock">
       <div class="dock-top"><div class="section-label">选择召唤路线</div><div class="section-hint">可多选路线 · 每次从已选路线中随机抽取</div></div>
       <div class="lane-grid" id="laneGrid"></div>
-      <div class="action-row"><div class="pool-info"><div class="pool-count"><span id="poolCount">已连接 5 条命途 · 40 位英雄</span><button class="roster-entry" id="rosterEntry" type="button"><b>查看英雄名录</b><span class="arw">→</span></button></div><div class="pool-note">一次召唤 · 揭晓五位英雄</div></div><span class="voice-slot" id="homeVoiceSlot"><button class="voice-toggle" id="voiceToggle" type="button" aria-pressed="true" title="切换英雄开场语音"><span class="voice-toggle-dot"></span><span id="voiceToggleText">开场语音：开启</span></button></span><button class="summon-btn" id="summonBtn"><span>开启命运召唤</span><span class="arrow">↗</span></button></div>
+      <div class="action-row"><div class="pool-info"><div class="pool-count"><span id="poolCount">已连接 5 条命途 · 40 位英雄</span><button class="roster-entry" id="rosterEntry" type="button"><b>查看英雄名录</b><svg class="arw" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M495.104 829.781333c-84.992-76.458667-198.656-112.64-312.149333-99.328V45.568C296.789333 27.306667 412.672 64.170667 495.104 144.896v684.885333zM464.213333 967.850667c-84.138667-43.008-245.930667-56.32-393.557333-33.109334H31.573333V162.986667h38.058667v691.541333c145.408-14.165333 280.064-9.898667 393.557333 68.608v-21.504c-74.752-55.637333-154.965333-85.162667-309.589333-83.456H114.688V118.954667h37.376v646.485333c137.386667-13.312 271.530667 30.208 337.237333 111.274667 14.677333-5.290667 30.72-5.290667 45.397334 0 63.829333-81.066667 198.656-124.416 336.725333-111.274667V118.954667h36.693333v697.856h-38.4c-154.624 0-236.032 27.136-309.248 83.456v22.869333c113.493333-78.506667 247.978667-82.773333 393.216-68.608V162.986667H991.573333v771.584h-37.034666c-147.626667-22.869333-309.589333-11.264-393.216 31.061333 0 21.504-99.328 21.504-99.328 0l2.218666 2.218667z m66.218667-137.386667c84.309333-75.776 196.949333-111.786667 309.589333-99.328V45.568C727.04 28.16 612.352 65.024 530.432 144.896v685.568z m0 0" fill="currentColor"/></svg></button></div><div class="pool-note">一次召唤 · 揭晓五位英雄</div></div><span class="voice-slot" id="homeVoiceSlot"><button class="voice-toggle" id="voiceToggle" type="button" aria-pressed="true" title="切换英雄开场语音"><span class="voice-toggle-dot"></span><span id="voiceToggleText">开场语音：开启</span></button></span><button class="summon-btn" id="summonBtn"><span>开启命运召唤</span><span class="arrow"><svg viewBox="0 0 1024 1024" aria-hidden="true"><path d="M810.624 384l-53.344-117.312L640 213.344 757.28 160l53.344-117.344L863.968 160l117.312 53.344L864 266.688 810.624 384z m0 597.344L757.28 864 640 810.688l117.312-53.344L810.624 640l53.344 117.344 117.312 53.312L864 864l-53.344 117.344z m-426.656-128l-106.688-234.688L42.624 512l234.656-106.656L384 170.688l106.656 234.656L725.28 512l-234.656 106.688-106.656 234.656z m0-206.944l42.656-91.712L518.368 512l-91.744-42.656-42.656-91.744-42.688 91.744L249.6 512l91.712 42.688L384 646.4z" fill="currentColor"/></svg></span></button></div>
     </div>
     <div class="home-footnote">每一次召唤，都是一次新的相遇</div>
   </main>
@@ -572,12 +574,12 @@ window.GACHA_BOOT = __BOOT__;
     <div class="result-shade"></div>
     <div class="result-top">
       <div class="result-top-left">
-        <button class="result-mark result-back" id="backBtn" type="button" title="返回首页"><span class="result-mark-icon">&lt;</span><span><strong>返回</strong></span></button>
+        <button class="result-mark result-back" id="backBtn" type="button" title="返回首页"><span class="result-mark-icon"><svg viewBox="0 0 1024 1024" aria-hidden="true"><path d="M494.7968 321.536V183.5008c0-9.8304-11.0592-15.1552-18.8416-9.8304l-376.832 267.0592a12.288 12.288 0 0 0 0 19.6608L454.656 712.704c16.7936 11.8784 40.1408 0 40.1408-20.48v-109.3632c0-6.5536 5.3248-11.8784 11.8784-11.8784 138.0352 0.4096 267.4688 10.6496 381.3376 158.9248 15.9744 20.8896 49.152 7.3728 46.2848-18.8416-17.6128-156.8768-96.256-369.0496-428.032-376.832-6.5536-0.8192-11.4688-6.144-11.4688-12.6976z m384.6144 346.112c-125.3376-131.072-266.6496-131.8912-385.4336-131.8912h-13.5168c-11.4688 0-20.8896 9.4208-20.8896 20.8896v99.1232c0 8.192-9.0112 12.6976-15.5648 8.192l-287.9488-203.9808c-6.144-4.5056-6.144-13.5168 0-18.0224l285.4912-202.3424c7.7824-5.7344 18.8416 0 18.8416 9.8304v96.6656c0 11.4688 9.0112 20.48 20.48 20.8896h13.1072c226.0992 2.048 356.7616 98.7136 396.9024 294.5024 1.6384 6.9632-6.5536 11.4688-11.4688 6.144z" fill="currentColor"/><path d="M907.6736 747.52c-10.24 0-20.0704-4.9152-26.624-13.5168-109.7728-142.9504-234.7008-155.2384-374.784-155.648-1.2288 0-2.048 0.8192-2.4576 1.2288-0.4096 0.4096-1.2288 1.2288-1.2288 2.4576v109.3632c0 12.6976-6.9632 24.1664-18.0224 29.9008s-24.576 4.9152-34.816-2.4576L93.7984 466.944c-5.3248-3.6864-8.6016-9.8304-8.6016-16.384s3.2768-12.6976 8.6016-16.384l376.832-267.0592c6.144-4.5056 14.336-4.9152 20.8896-1.6384 6.5536 3.2768 11.0592 10.24 11.0592 18.0224v138.0352c0 2.048 1.6384 3.6864 3.6864 3.6864 149.9136 3.6864 263.3728 49.152 337.5104 135.5776 53.248 62.2592 86.4256 145.8176 98.304 248.6272 1.6384 15.5648-6.5536 29.4912-21.2992 35.6352-4.096 1.6384-8.6016 2.4576-13.1072 2.4576z m-400.9984-185.1392c144.5888 0.4096 273.6128 13.1072 387.4816 162.2016 6.144 7.7824 14.7456 8.192 20.48 5.7344 6.144-2.4576 12.288-8.6016 11.0592-18.432-27.0336-239.2064-168.3456-363.7248-419.84-369.8688-10.6496-0.4096-19.6608-9.4208-19.6608-20.0704V183.5008c0-2.048-1.2288-2.8672-2.048-3.2768-0.8192-0.4096-2.4576-0.8192-3.6864 0.4096l-376.832 267.0592c-1.2288 0.8192-1.6384 2.4576-1.6384 2.8672s0.4096 2.048 1.6384 2.8672l355.9424 252.3136c5.3248 3.6864 11.8784 4.096 17.6128 1.2288s9.4208-8.6016 9.4208-15.1552v-109.3632c0-5.3248 2.048-10.6496 5.7344-14.336 3.6864-3.6864 9.0112-5.7344 14.336-5.7344z m377.6512 115.9168c-4.096 0-7.7824-1.6384-11.0592-4.5056-123.2896-129.024-265.0112-129.024-379.2896-129.024h-13.5168c-6.9632 0-12.6976 5.7344-12.6976 12.6976v99.1232c0 6.9632-3.6864 13.1072-9.8304 15.9744-6.144 3.2768-13.1072 2.4576-18.8416-1.2288L151.552 466.944c-4.9152-3.6864-8.192-9.4208-8.192-15.5648s2.8672-12.288 8.192-15.5648L437.0432 233.472c6.144-4.5056 14.336-4.9152 20.8896-1.6384 6.5536 3.2768 11.0592 10.24 11.0592 18.0224v96.6656c0 6.9632 5.7344 12.6976 12.288 12.6976h13.1072c114.2784 0.8192 206.0288 26.624 272.7936 76.1856 67.1744 49.5616 111.4112 125.3376 131.8912 224.8704 1.2288 6.5536-1.6384 13.1072-7.7824 16.384-2.048 0.8192-4.5056 1.6384-6.9632 1.6384z m-403.8656-150.3232h13.5168c116.3264 0 260.9152 0 387.8912 131.072-40.5504-188.8256-167.5264-281.8048-388.3008-283.4432h-13.5168c-15.5648-0.4096-28.672-13.1072-28.672-29.0816V249.4464c0-2.048-1.2288-2.8672-2.048-3.2768-0.8192-0.4096-2.4576-0.8192-4.096 0.4096L159.744 448.9216c-1.2288 0.8192-1.2288 1.6384-1.2288 2.4576s0 1.6384 1.2288 2.4576l287.9488 203.9808c0.4096 0.4096 1.2288 0.4096 1.6384 0 0.4096-0.4096 0.8192-0.8192 0.8192-1.6384V557.056c1.2288-15.9744 14.336-29.0816 30.3104-29.0816z" fill="currentColor"/></svg></span><span><strong>返回</strong></span></button>
       </div>
       <div class="result-top-actions">
         <span class="voice-slot" id="resultVoiceSlot"></span>
         <div class="result-pool"><span class="pool-title">分路召唤范围</span><div class="pool-lane-icons" id="resultLanePool"></div></div>
-        <button class="summon-btn result-again" id="returnBtn" type="button"><span>再次召唤</span><span class="arrow">↗</span></button>
+        <button class="summon-btn result-again" id="returnBtn" type="button"><span>再次召唤</span><span class="arrow"><svg viewBox="0 0 1024 1024" aria-hidden="true"><path d="M810.624 384l-53.344-117.312L640 213.344 757.28 160l53.344-117.344L863.968 160l117.312 53.344L864 266.688 810.624 384z m0 597.344L757.28 864 640 810.688l117.312-53.344L810.624 640l53.344 117.344 117.312 53.312L864 864l-53.344 117.344z m-426.656-128l-106.688-234.688L42.624 512l234.656-106.656L384 170.688l106.656 234.656L725.28 512l-234.656 106.688-106.656 234.656z m0-206.944l42.656-91.712L518.368 512l-91.744-42.656-42.656-91.744-42.688 91.744L249.6 512l91.712 42.688L384 646.4z" fill="currentColor"/></svg></span></button>
         <span class="fs-slot" id="resultFsSlot"></span>
       </div>
     </div>
@@ -1013,8 +1015,8 @@ function renderRoster(){
     const card=document.createElement('button');card.type='button';card.className='hero-card';
     const landscape=heroLandscape(hero);
     if(landscape)card.style.backgroundImage=`linear-gradient(0deg,rgba(4,8,18,.2),rgba(4,8,18,.06)),url("${landscape}")`;
-    const nick=hero.nick?`<em>${safeText(hero.nick)}</em>`:'';
-    card.innerHTML=`<span class="hero-card-copy"><span class="hero-card-no">第 0${i+1} 位</span><span class="hero-card-name"><b>${safeText(hero.name)}</b>${nick}</span><span class="hero-card-role">${safeText(hero.role||'英雄')}</span></span>`;
+    const meta=[hero.nick?safeText(hero.nick):'',safeText(hero.role||'英雄')].filter(Boolean).join('·');
+    card.innerHTML=`<span class="hero-card-copy"><span class="hero-card-no">第 0${i+1} 位</span><span class="hero-card-name"><b>${safeText(hero.name)}</b><em>${meta}</em></span></span>`;
     card.addEventListener('click',()=>showHero(i,true));ui.rosterGrid.appendChild(card);
   });
   updateHeroCardSelection();
