@@ -151,7 +151,7 @@ if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
   yes | $SDK_ENV "$SDKMGR" --sdk_root="$ANDROID_HOME" \
     "platform-tools" "platforms;android-19" "platforms;android-37.0" \
     "build-tools;19.1.0" "build-tools;35.0.0" "build-tools;37.0.0" \
-    "ndk;29.0.14206865" "ndk;30.0.16248370" >/dev/null 2>&1 || fail "sdkmanager packages"
+    "ndk;25.2.9519653" "ndk;29.0.14206865" "ndk;30.0.16248370" >/dev/null 2>&1 || fail "sdkmanager packages"
   yes | $SDK_ENV "$SDKMGR" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
   # Self-update cmdline-tools. sdkmanager will not overwrite an existing
   # cmdline-tools/latest, so it stages the new copy as latest-2; swap it in.
@@ -237,17 +237,26 @@ download_asset() {
   curl -fsSL --retry 2 -o "$out" "$url" \
     || curl_retry -o "$out" "$url"
 }
-if [ ! -f "$REV/apktool.jar" ]; then
-  APKTOOL_VER="${APKTOOL_VERSION:-$(latest_tag iBotPeaches/Apktool)}"
-  APKTOOL_VER="${APKTOOL_VER:-3.0.3}"
+# Canonical JARs live in per-version directories under android-apk/apktool.
+APKTOOL_VER="${APKTOOL_VERSION:-$(latest_tag iBotPeaches/Apktool)}"
+APKTOOL_VER="${APKTOOL_VER:-3.0.3}"
+APKTOOL_DIR="$TOOLS/android-apk/apktool/$APKTOOL_VER"
+mkdir -p "$APKTOOL_DIR"
+if [ ! -f "$APKTOOL_DIR/apktool_${APKTOOL_VER}.jar" ]; then
   download_asset \
     "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VER}/apktool_${APKTOOL_VER}.jar" \
-    "$REV/apktool.jar" || fail "apktool download"
+    "$APKTOOL_DIR/apktool_${APKTOOL_VER}.jar" || fail "apktool download"
 fi
-if [ -f "$REV/apktool.jar" ]; then
+# Flat symlinks keep older path-based consumers working without duplicating JARs.
+for v in "$APKTOOL_VER" 2.9.3; do
+  [ -f "$TOOLS/android-apk/apktool/$v/apktool_$v.jar" ] || continue
+  ln -sfn "$v/apktool_$v.jar" "$TOOLS/android-apk/apktool/apktool_$v.jar"
+done
+ln -sfn "../android-apk/apktool/$APKTOOL_VER/apktool_${APKTOOL_VER}.jar" "$REV/apktool.jar"
+if [ -f "$APKTOOL_DIR/apktool_${APKTOOL_VER}.jar" ]; then
   cat > "$BIN/apktool" <<EOF
 #!/usr/bin/env bash
-exec java -jar "$REV/apktool.jar" "\$@"
+exec java -jar "$APKTOOL_DIR/apktool_${APKTOOL_VER}.jar" "\$@"
 EOF
   chmod +x "$BIN/apktool"
 fi

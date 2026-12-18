@@ -20,7 +20,7 @@
 
 ## Source files
 
-- `setup.sh` — 用户态安装/升级器：apt 已装 git/jq/openjdk-17；脚本安装或升级 uv+Python 3.12、Node 26（REA 需要，取最新 v26 patch）、JDK 25（Temurin 最新 GA）、Android SDK（API 19 与 37、build-tools 19.1/35/37、NDK 29/30、cmdline-tools latest）、gh、全局 npm（`~/.local/bin/npm`）、pnpm、OpenCode V2（`@opencode/cli`）、apktool/jadx/androguard/binwalk。网络：GitHub release/raw 走加速域名 `https://github.allproxy.dpdns.org/<完整 https://github.com/... URL>`；GitHub API 与小文件按需走 `192.168.31.50:7890`；npm 走 `registry.npmmirror.com`；PyPI 与 Android SDK 直连。
+- `setup.sh` — 用户态安装/升级器：apt 已装 git/jq/openjdk-17；脚本安装或升级 uv+Python 3.12、Node 26（REA 需要，取最新 v26 patch）、JDK 25（Temurin 最新 GA）、Android SDK（API 19 与 37、build-tools 19.1/35/37、NDK 25/29/30、cmdline-tools latest；NDK 25 固定用于 Android 4.4 `.so` 编译）、gh、全局 npm（`~/.local/bin/npm`）、pnpm、OpenCode V2（`@opencode/cli`）、apktool（JAR 按版本放 `android-apk/apktool/<version>/`，扁平文件为兼容软链）/jadx/androguard/binwalk。网络：GitHub release/raw 走加速域名 `https://github.allproxy.dpdns.org/<完整 https://github.com/... URL>`；GitHub API 与小文件按需走 `192.168.31.50:7890`；npm 走 `registry.npmmirror.com`；PyPI 与 Android SDK 直连。
 - `rea-setup.sh` — 只安装/升级免费 REA 工具（Ghidra、JADX MCP、rizin、Chrome for Testing、.NET/ilspycmd），付费 IDA/JEB/Hopper 跳过，Kuna 因 Linux 不支持跳过；Chrome 会检测 Stable 更新；最后调用 `toolchain.sh refresh --force` 生成 wrapper 与 skill。
 - `toolchain.sh` — bash 入口，转发到 `toolchain.py`。
 - `toolchain.py` — 扫描/生成/查询 CLI：工具规格、版本探测、preflight、两阶段 refresh、更新通道合并、模板渲染、wrapper 生成、`rea-check`。

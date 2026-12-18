@@ -54,7 +54,8 @@ Convenience only. The authoritative copy of everything below is `config_facts` i
 - **GitHub release/raw** downloads use the full-URL accelerator described above. GitHub API and `git clone` stay on `github.com`.
 - **Git** uses `gh` as the GitHub credential helper; `core.autocrlf` is intentionally unset on Linux.
 - **Java**: `JAVA_HOME` is `~/code-tools/jdk-25` (Adoptium Temurin 25 LTS) for Ghidra/REA; JDK 17 from apt lives at `/usr/lib/jvm/java-17-openjdk-amd64` for Android 4.4-era builds.
-- **Android**: `ANDROID_HOME` / `ANDROID_SDK_ROOT` = `~/code-tools/android-sdk`; NDK 29/30; build-tools 19.1/35/37; platforms android-19 and android-37.0; `adb` is under `platform-tools`. REA only uses `adb`.
+- **Android**: `ANDROID_HOME` / `ANDROID_SDK_ROOT` = `~/code-tools/android-sdk`; NDK 25/29/30 (NDK 25.2.9519653 is pinned for Android 4.4 `.so` builds via `armv7a-linux-androideabi19-clang`); build-tools 19.1/35/37; platforms android-19 and android-37.0; `adb` is under `platform-tools`. REA only uses `adb`.
+- **Apktool**: JARs live in versioned directories `~/code-tools/android-apk/apktool/<version>/apktool_<version>.jar`. `apktool` is the REA-pinned 3.0.3 wrapper; `apktool-2.9.3` is the legacy JAR used by the systemui/systemsetting mods (no `~/.local/bin` wrapper — use `java -jar` or the project's `APKTOOL_JAR`). Flat `apktool_<version>.jar` and `reverse/apktool.jar` are compatibility symlinks.
 - **.NET**: the SDK is not on PATH; use `~/code-tools/dotnet/dotnet`. `ilspycmd` is under `~/code-tools/dotnet-tools`.
 - **REA** wrapper is `~/.local/bin/rea-mcp`; only free tools are mapped (Ghidra, Rizin, objdump, WABT, TShark, capinfos, JADX MCP, Apktool, adb, ilspycmd, Chrome). Paid IDA/JEB/Hopper and Windows-only Kuna are intentionally skipped.
 - **Project dirs**: `~/code` (own projects), `~/code-ref` (third-party sources), `~/code-tools` (portable tools).
