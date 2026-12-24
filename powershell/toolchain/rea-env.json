@@ -14,6 +14,7 @@
     { "env": "REA_KUNA_COMMAND", "tool": "kuna", "kind": "exact", "levels": 0 },
     { "env": "REA_OBJDUMP_COMMAND", "tool": "objdump", "kind": "exact", "levels": 0 },
     { "env": "REA_RIZIN_COMMAND", "tool": "rizin", "kind": "exact", "levels": 0 },
+    { "env": "REA_YARA_COMMAND", "tool": "yara-x", "kind": "exact", "levels": 0 },
     { "env": "REA_WABT_BIN_DIRECTORY", "tool": "wabt", "kind": "ancestor", "levels": 1 },
     { "env": "REA_TSHARK_COMMAND", "tool": "tshark", "kind": "exact", "levels": 0 },
     { "env": "REA_CAPINFOS_COMMAND", "tool": "capinfos", "kind": "exact", "levels": 0 },

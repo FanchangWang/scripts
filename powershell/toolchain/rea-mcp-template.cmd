@@ -7,7 +7,7 @@ REM 所有 AI 客户端的 REA MCP command 都指向本文件 请使用绝对路径
 REM 维护原则 只改本文件 客户端配置里不要再写 environment 或 env
 REM 状态约定 未被 REM 注释的 set 行表示本机已确认存在
 REM         以 REM set 开头的行表示 REA 支持但本机未安装 或仅 Linux/macOS 可用
-REM 版本原则 外部依赖按 REA 7.0.0 支持或推荐的版本安装 旧版本仅保留备查
+REM 版本原则 外部依赖按 REA 7.2.0 支持或推荐的版本安装 旧版本仅保留备查
 REM 分组索引 1 JVM与运行时  2 原生反编译引擎  3 离线二进制诊断  4 Android
 REM         5 .NET  6 网络与浏览器  7 Linux专用  8 macOS专用
 REM         9 REA协议调优  10 Ghidra细项  11 内置能力  12 启动命令
@@ -40,14 +40,14 @@ set "REA_IDA_MCP_CONFIG={{REA_IDA_MCP_CONFIG}}"
 set "IDADIR={{IDADIR}}"
 REM IDA 旧版 7.7 位于 code-tools\binary-analysis\ida-pro 仅供 BinDiff 比对
 
-REM Ghidra 12.2 是 REA 7.0.0 验证版本 目录下应含 support 与 Ghidra 子目录
+REM Ghidra 12.2 是 REA 7.2.0 验证版本 目录下应含 support 与 Ghidra 子目录
 set "GHIDRA_INSTALL_DIR={{GHIDRA_INSTALL_DIR}}"
 REM 旧版 Ghidra 12.1.4 保留在 code-tools\binary-analysis\ghidra\12.1.4 备用
 REM 12.2 安装包 ghidra_12.2_PUBLIC_20261016.zip 保留在 ghidra 根目录
 REM 12.2 的 application.java.min 为 25 所以 JAVA_HOME 必须指向 JDK 25
 
 REM Kuna 开源反编译器 使用用户指定的 1.1003 Windows x64 发行版
-REM REA 7.0.0 验证版本为 1.1000 1.1003 可运行但 doctor 与 Evidence 会标为未验证
+REM REA 7.2.0 验证版本为 1.1000 1.1003 可运行但 doctor 与 Evidence 会标为未验证
 REM REA Kuna 提供端目前不支持 Windows 主机 此路径仅作预留与未来迁移使用
 set "REA_KUNA_COMMAND={{REA_KUNA_COMMAND}}"
 REM Kuna --version 实测输出 kuna 1.1003
@@ -75,7 +75,7 @@ REM set "REA_ANALYSIS_PROVIDER=ida"                  可选 ida ghidra hopper kuna
 REM ------------------------------------------------------------------------------
 REM [3] 离线二进制诊断与专用格式工具
 REM 作用 不依赖反编译器 直接读取 ELF PE Mach-O 固件 数据包 WASM 等底层事实
-REM 本机已装 GNU objdump 2.47 WinLibs Rizin 0.9.1 WABT 1.0.42 TShark 4.6.10
+REM 本机已装 GNU objdump 2.47 WinLibs Rizin 0.9.1 WABT 1.0.42 TShark 5.0.1
 REM objdump 与 Rizin 用绝对路径 WABT 用 bin 目录 TShark 与 capinfos 用安装目录
 REM TShark 本机未装 Npcap 仅做离线 pcap 文件解析 实时抓包仍用 Reqable
 REM 其余项仍未安装或仅 Linux 可用 继续保留为注释
@@ -83,6 +83,7 @@ REM ----------------------------------------------------------------------------
 set "REA_OBJDUMP_COMMAND={{REA_OBJDUMP_COMMAND}}"
 REM GNU objdump 2.47.20260726 来自 WinLibs MinGW-w64 GNU Binutils
 REM set "REA_GDB_COMMAND=gdb"                      GDB 调试器 仅 Linux 持久会话
+set "REA_YARA_COMMAND={{REA_YARA_COMMAND}}"
 set "REA_RIZIN_COMMAND={{REA_RIZIN_COMMAND}}"
 REM Rizin 0.9.1 Windows x64 静态命令可用 调试会话清理有 Windows 限制
 REM set "REA_CUTTER_BRIDGE_DIR="                   Cutter 桥接插件目录 未装
@@ -95,7 +96,7 @@ REM set "REA_SIGROK_PRLIMIT_COMMAND=prlimit"       sigrok 资源限制包装 仅 Linux
 set "REA_TSHARK_COMMAND={{REA_TSHARK_COMMAND}}"
 REM set "REA_TSHARK_PRLIMIT_COMMAND=prlimit"       TShark 资源限制包装 仅 Linux
 set "REA_CAPINFOS_COMMAND={{REA_CAPINFOS_COMMAND}}"
-REM TShark 与 capinfos 均为 Wireshark 4.6.10 自带
+REM TShark 与 capinfos 均为 Wireshark 5.0.1 自带
 REM set "REA_MITMDUMP_COMMAND=mitmdump"            mitmdump 原生流量抓取 仅 Linux
 REM set "REA_FIRMWARE_PRLIMIT_COMMAND=prlimit"     固件工具资源限制 仅 Linux
 REM set "REA_EVM_PRLIMIT_COMMAND=prlimit"          EVM 工具资源限制 仅 Linux
