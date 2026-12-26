@@ -7,11 +7,17 @@
 
 仓库已提供 `.github/workflows/mayenano-autotheme-release.yml`，推送 `mayenano-autotheme-v*` tag 时自动完成第 5~9 节：
 
-1. 校验 tag、源码 `PLUGIN_VERSION`、DLL 版本字符串一致；
+1. 校验 tag、源码 `PLUGIN_VERSION`、DLL 版本字符串一致；v3.0.0+ 额外校验
+   SDK 5 头文件（`MN_SDK_VERSION 5`）、DLL 的 `_MN_PLUGIN_INFO` 导出，以及
+   release notes 中的 8.0+ / 7.x 兼容性说明；
 2. 从 tag 读取 `release-notes/vX.Y.Z.md`，生成 zip 并校验根目录正好三个文件；
-3. 创建或更新版本 release；
-4. 移动 `mayenano-autotheme-latest` tag，并更新 latest release 的附件与正文；
-5. 给更旧的版本 release 加“已过期”提示（幂等）。
+3. 创建或更新版本 release（v3.0.0+ 顶部追加 8.0+ 兼容提示；v2.6.1 顶部追加
+   “最后支持 7.x 及以下”说明）；
+4. 移动 `mayenano-autotheme-latest` tag，并更新 latest release 的附件与正文
+   （v3.0.0+ 正文带 8.0+ / 7.x 兼容提示）；
+5. 给更旧的版本 release 加“已过期”提示（幂等）；`mayenano-autotheme-v2.6.1`
+   特殊处理为“最后支持 7.x 及以下”的兼容说明，保留其原安装包和历史说明，
+   不删除 tag / release。
 
 正常发版只需要：
 
@@ -40,21 +46,25 @@ pwsh -NoProfile -File cpp\MayeNano-AutoTheme\scripts\release.ps1 -Version X.Y.Z
 - **唯一配置源**：`src/p_AutoTheme.cpp` 顶部的 `#define PLUGIN_VERSION "x.y.z"`
 - SDK 上报版本自动拼成 `PLUGIN_VERSION ".0"`，设置窗口右下角显示 `插件版本 v<PLUGIN_VERSION>`，两处共用同一宏，不要分别改
 - 规则：修 bug 升 patch（`x.y.z → x.y.(z+1)`）；新增功能且向后兼容升 minor（`x.y.z → x.(y+1).0`）
-- 当前版本号只在源码 `PLUGIN_VERSION` 里，**文档不要写死版本号**；设置窗口右下角会显示同一版本
+- 兼容性分界：**v3.0.0 及以上只支持 Maye Nano 8.0+（SDK 5）**；**v2.6.1 是最后一个支持 Maye Nano 7.x 及以下的版本**，不得删除其 tag / release / 安装包
+- 当前版本号只在源码 `PLUGIN_VERSION` 里，**文档不要写死当前版本号**；设置窗口右下角会显示同一版本（历史兼容性说明中引用 v2.6.1 / v3.0.0 属于固定分界，不随版本变化）
 
 ## 2. 发版前必须同步的文件
 
 | 文件 | 需要改什么 |
 |---|---|
 | `src/p_AutoTheme.cpp` | `PLUGIN_VERSION`；如有新功能/修复，对应代码 |
+| `src/SDK_MN.hpp` | 同步目标 Maye Nano 版本的官方 SDK 头文件（v3+ 必须为 `MN_SDK_VERSION 5`） |
 | `dist/mn.cc.arae.autotheme.dll` | 重新编译后的产物（入库交付物） |
-| `README.md` | 顶部版本、`功能` 列表、Releases 链接 |
-| `使用说明.txt` | 首行版本、功能列表、FAQ |
-| `docs/install.md` | `行为` 章节中与实际行为不一致的描述 |
-| `docs/release.md` | 本文件的“当前版本”与历史说明（如版本号变化） |
+| `README.md` | 顶部说明、`功能` 列表、`兼容性` 分界、Releases 链接 |
+| `使用说明.txt` | 功能列表、支持版本、FAQ |
+| `docs/install.md` | `行为` / `版本兼容` 章节中与实际行为不一致的描述 |
+| `docs/release.md` | 本文件的发版流程与兼容性说明 |
 | `release-notes/vX.Y.Z.md` | 本版本更新说明；自动化发版会读取它创建 release |
 
-改完文档后全文搜索旧版本号占位符，确认文档里没有写死任何具体版本（源码 `PLUGIN_VERSION` 里的版本号除外）。
+v3.0.0+ 的 `release-notes/vX.Y.Z.md` 必须明确写出“仅支持 Maye Nano 8.0 及以上；7.x 及以下使用旧插件 v2.6.1”，否则 workflow / `release.ps1` 会拒绝发版。`release-notes/v2.6.1.md` 保留“最后一个支持 7.x 及以下版本”的说明，不要删除或改写掉兼容性分界。
+
+改完文档后全文搜索旧版本号占位符，确认文档里没有写死当前版本（源码 `PLUGIN_VERSION` 和固定的兼容性分界编号除外）。
 
 ## 3. 本机构建与验证
 
@@ -63,22 +73,21 @@ cd C:\Users\guyue\code\scripts\cpp\MayeNano-AutoTheme
 cmd /c scripts\build.bat
 ```
 
-构建脚本写死了工具链路径（VS 18 Community / MSVC 14.52.37025 / Windows SDK 10.0.26100.0 / Clang 21），换机器时先改 `scripts\build.bat`。正常的 `_MN_Info C-linkage` 警告可以忽略。
+构建脚本写死了工具链路径（VS 18 Community / MSVC 14.52.37025 / Windows SDK 10.0.26100.0 / Clang 21），换机器时先改 `scripts\build.bat`。正常的 `_MN_PLUGIN_INFO C-linkage` 警告可以忽略；导出表应只包含 `_MN_PLUGIN_INFO`。
 
-自动化发版前先本地校验打包（不会调用 `gh`）：
+自动化发版前先本地校验打包（不会调用 `gh`；需要对应版本 tag 已存在）：
 
 ```powershell
 pwsh -NoProfile -File scripts\release.ps1 -Version X.Y.Z -DryRun
 ```
 
-验证（不要跳过）：
+验证（不要跳过；**v3 只能装到 Maye Nano 8.0+ 测试环境，不要装到 7.x 宿主**）：
 
-1. 退出 Maye Nano，把 `dist\mn.cc.arae.autotheme.dll` 复制到
-   `C:\Users\guyue\AppData\Local\Programs\MayeNano\plugin\mn.cc.arae.autotheme\`
-2. 启动 Maye Nano，打开插件设置窗口，确认右下角版本号是新版、深色主题正常
-3. 确认启动时**不会**误弹设置窗口（`first-run.done` 已存在时应静默）；7.2+ 首次安装时应在主窗口显示后再弹
-4. 确认两个「预览主题」按钮互斥，取消 / 关闭窗口后恢复自动切换；7.2+ 主窗口可见且未最小化时预览不应打开软件设置窗口
-5. 确认下拉展开时不被设置窗口遮挡
+1. 准备 Maye Nano 8.0+ 测试目录（可从官方发布包解压，退出该 Maye Nano），把 `dist\mn.cc.arae.autotheme.dll` 复制到其 `plugin\mn.cc.arae.autotheme\`，确认插件已加入 `cfg.json` 的 `plugin`
+2. 启动 Maye Nano，确认插件日志显示 `official LoadTheme API mode (SDK 5)`，打开插件设置窗口，确认右下角版本号是新版、顶部提示 8.0+ / 7.x 分流、深色主题正常
+3. 确认启动时**不会**误弹设置窗口（`first-run.done` 已存在时应静默）；首次安装时应在主窗口真正显示后再弹
+4. 确认两个「预览主题」按钮互斥，取消 / 关闭窗口后恢复自动切换；主窗口可见且未最小化时预览不应打开软件设置窗口，主窗口隐藏 / 最小化时才调用 `OpenWindow(Set)`
+5. 确认下拉展开时不被设置窗口遮挡；切换系统深浅色（`AppsUseLightTheme`）能自动切换主题并写回 `cfg.json`
 
 ## 4. 提交与推送
 
@@ -172,7 +181,9 @@ gh release upload mayenano-autotheme-latest 'C:\...\mn.cc.arae.autotheme.zip' --
 
 **GitHub 不支持把 `/releases/tag/<旧tag>` 做成 HTTP 跳转到新 release。** 旧链接已经被分发到外部，不要删除旧 tag / 旧 release，否则那个 URL 会变成 404。自动化 workflow 会以幂等方式给旧 release 加过期提示，不需要再手工编辑。
 
-正确做法：只改旧 release 正文，置顶醒目提示 + 固定入口链接，历史说明保留在下方；资产按用户要求保留或删除。
+**`mayenano-autotheme-v2.6.1` 例外**：它是最后一个支持 Maye Nano 7.x 及以下的版本，不能只标成“已过期”。`release.ps1` 会把它的旧过期提示替换为“兼容性说明（最后一个支持 Maye Nano 7.x 及以下的版本）”，保留下方原始说明和安装包，并让 8.0+ 用户前往最新版。该 release 的 tag、附件和原始说明都不要删除。
+
+其他旧 release 的通用处理：只改旧 release 正文，置顶醒目提示 + 固定入口链接，历史说明保留在下方；资产按用户要求保留或删除。
 
 ```powershell
 gh release edit <旧版本tag> --notes-file 'C:\...\release_notes_old.md'
@@ -206,10 +217,12 @@ git status -sb
 
 - [ ] 两个新 release 都各有一个 `mn.cc.arae.autotheme.zip`
 - [ ] 标题格式是 `Maye Nano Auto Theme 插件 <vx.y.z 或 latest>`
+- [ ] v3+ release / latest 正文明确写出“仅支持 Maye Nano 8.0 及以上；7.x 及以下使用旧插件 v2.6.1”
+- [ ] `mayenano-autotheme-v2.6.1` 仍可访问、附件仍在，正文顶部是“最后支持 7.x 及以下”的兼容说明而不是普通过期提示
 - [ ] 旧 release URL 仍可访问，正文顶部是过期提示且不含最新版本号
 - [ ] 版本 release 和 latest 正文都提醒用户通过 `mayenano-autotheme-latest` 获取最新版
-- [ ] latest 正文不含写死的版本号
-- [ ] 本机插件目录里的 DLL 与当前 `PLUGIN_VERSION` 一致，设置窗口显示正确版本号
+- [ ] latest 正文不含写死的当前版本号
+- [ ] 本机 8.0+ 测试目录里的 DLL 与当前 `PLUGIN_VERSION` 一致，设置窗口显示正确版本号
 - [ ] 工作区干净
 
 ## 常见问题

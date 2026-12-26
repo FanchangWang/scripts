@@ -14,7 +14,8 @@
 #>
 param(
     [string]$TargetDir = 'C:\Users\guyue\AppData\Local\Programs\MayeNano',
-    [switch]$Force
+    [switch]$Force,
+    [switch]$SkipCompatCheck
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +27,25 @@ if (Get-Process -Name 'Maye Nano' -ErrorAction SilentlyContinue) {
 }
 if (-not (Test-Path -LiteralPath (Join-Path $TargetDir 'Maye Nano.exe'))) {
     throw "目标目录没有 Maye Nano.exe：$TargetDir"
+}
+
+# v3 only supports Maye Nano 8.0+ (SDK 5, _MN_PLUGIN_INFO). 8.0 built-in
+# plugin DLLs export _MN_PLUGIN_INFO; 7.x built-ins export the old _MN_Info.
+# Probe the built-in calc/execute plugin so we do not install an incompatible
+# DLL into a 7.x host.
+if (-not $SkipCompatCheck) {
+    $probe = Join-Path $TargetDir 'plugin\mn.cc.arae.calc\mn.cc.arae.calc.dll'
+    if (-not (Test-Path -LiteralPath $probe)) {
+        $probe = Join-Path $TargetDir 'plugin\mn.cc.arae.execute\mn.cc.arae.execute.dll'
+    }
+    if (-not (Test-Path -LiteralPath $probe)) {
+        throw "无法检测目标 Maye Nano 版本（缺少内置插件）：$TargetDir。本插件仅支持 Maye Nano 8.0 及以上；7.x 及以下请继续使用旧插件 v2.6.1。确认目标是 8.0+ 时可加 -SkipCompatCheck。"
+    }
+
+    $probeText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($probe))
+    if (-not $probeText.Contains('_MN_PLUGIN_INFO')) {
+        throw "目标 Maye Nano 不是 8.0 及以上（未检测到 SDK 5 插件接口）。本插件仅支持 Maye Nano 8.0 及以上；7.x 及以下请继续使用旧插件 v2.6.1。确认目标是 8.0+ 时可加 -SkipCompatCheck。"
+    }
 }
 
 $dst = Join-Path $TargetDir "plugin\$pluginId"

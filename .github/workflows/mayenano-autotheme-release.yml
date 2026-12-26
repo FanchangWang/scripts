@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号，例如 2.5.0（对应 tag mayenano-autotheme-v2.5.0）'
+        description: '版本号，例如 3.0.0（对应 tag mayenano-autotheme-v3.0.0；3.x 仅支持 Maye Nano 8.0+，7.x 及以下留在 v2.6.1）'
         required: true
         type: string
 
@@ -45,6 +45,34 @@ jobs:
             throw "Invalid version: '$version'"
           }
           "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Validate compatibility contract
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $major = [int]($version.Split('.')[0])
+          $project = './cpp/MayeNano-AutoTheme'
+
+          if ($major -ge 3) {
+            $sdk = Get-Content -LiteralPath "$project/src/SDK_MN.hpp" -Raw -Encoding utf8
+            $src = Get-Content -LiteralPath "$project/src/p_AutoTheme.cpp" -Raw -Encoding utf8
+            $notesPath = "$project/release-notes/v$version.md"
+
+            if ($sdk -notmatch '#define\s+MN_SDK_VERSION\s+5\b') {
+              throw "v$version must target Maye Nano 8.0+ (MN_SDK_VERSION 5)"
+            }
+            if ($src -notmatch '_MN_PLUGIN_INFO') {
+              throw "v$version source must use the SDK 5 _MN_PLUGIN_INFO entry point"
+            }
+            if (-not (Test-Path -LiteralPath $notesPath)) {
+              throw "Missing release notes: $notesPath"
+            }
+            $notes = Get-Content -LiteralPath $notesPath -Raw -Encoding utf8
+            if ($notes -notmatch '8\.0' -or $notes -notmatch '7\.x' -or $notes -notmatch '2\.6\.1') {
+              throw "Release notes for v$version must state Maye Nano 8.0+ only and that Maye Nano 7.x and below use legacy v2.6.1"
+            }
+            Write-Host "v$version targets Maye Nano 8.0+ (SDK 5); Maye Nano 7.x and below stay on v2.6.1"
+          }
 
       - name: Publish release
         shell: pwsh

@@ -1,6 +1,9 @@
-// Maye Nano plugin: Auto Theme (follow Windows light/dark mode)
+// Maye Nano 8.0+ plugin: Auto Theme (follow Windows light/dark mode)
 //
-// Calls Maye Nano's own theme-apply routine in-process, so no restart and no
+// Requires Maye Nano 8.0 or later (SDK 5). Maye Nano 7.x and older must keep
+// using the legacy v2.x plugin (last 7.x-compatible release: v2.6.1).
+//
+// Calls Maye Nano's own theme-apply API in-process, so no restart and no
 // hotkey re-registration. Provides a settings window that follows the
 // application's own Settings window.
 
@@ -20,24 +23,11 @@
 // Plugin version — single source of truth, configured here in code.
 // Update this one macro to bump the version shown in the settings window
 // and reported to the host SDK (as PLUGIN_VERSION ".0").
-#define PLUGIN_VERSION "2.6.1"
+#define PLUGIN_VERSION "3.0.0"
 
 // ---------------------------------------------------------------------------
 // constants
 // ---------------------------------------------------------------------------
-
-// Known-good versions: the RVA of the internal theme-apply routine is
-// hard-coded so no runtime analysis is needed for these old builds.
-// 7.1+ always uses the official LoadTheme API and never needs an RVA.
-struct VersionEntry { const char* version; uintptr_t rva; };
-static const VersionEntry KNOWN_VERSIONS[] = {
-    { "7.0.1.261107", 0x1819D0 },
-    { "6.2.0.260501", 0x17D970 },
-    { "6.1.0.260422", 0x17D920 },
-    { "6.0.0.260417", 0x17B150 },
-};
-static const char* SUPPORTED_VERSION_TEXT =
-    "7.1 及以上（官方 API）/ 7.0.1.261107 / 6.2.0.260501 / 6.1.0.260422 / 6.0.0.260417";
 
 #define MN_APPLY_THEME (WM_APP + 31)
 #define MN_SHOW_UI     (WM_APP + 32)
@@ -81,9 +71,6 @@ static std::atomic<bool> g_openWithSettings{ true };
 static std::atomic<bool> g_debugLog{ false };
 
 static std::string       g_currentVersion;
-static uintptr_t         g_applyRva   = 0;
-static bool              g_functional = false;
-static bool              g_adapted    = false;
 static std::wstring      g_notice;
 static std::atomic<bool> g_pendingStartupPopup{ false };
 
@@ -378,15 +365,28 @@ static HWND FindAppWindow(const wchar_t* cls) {
     return ctx.found;
 }
 
+// 8.0 SDK exposes the main window handle directly; keep the class-based
+// lookup only as a fallback in case the host has not created it yet.
+static HWND AppMainHwnd() {
+    HWND w = nullptr;
+    if (mn::_MN_API_FN && mn::_MN_CTX)
+        w = reinterpret_cast<HWND>(mn::api::GetHwndMain());
+    if (!w || !IsWindow(w))
+        w = FindAppWindow(L"_ArWin_MayeNanoLauncher");
+    return w;
+}
+
 // "Visible" includes minimized windows; use Viewable when the user actually
 // needs to see the window (theme preview).
 static bool IsAppMainWindowVisible() {
-    HWND w = FindAppWindow(L"_ArWin_MayeNanoLauncher");
+    if (mn::_MN_API_FN && mn::_MN_CTX)
+        return mn::api::IsMainWindowVisible();
+    HWND w = AppMainHwnd();
     return w && IsWindowVisible(w);
 }
 
 static bool IsAppMainWindowViewable() {
-    HWND w = FindAppWindow(L"_ArWin_MayeNanoLauncher");
+    HWND w = AppMainHwnd();
     return w && IsWindowVisible(w) && !IsIconic(w);
 }
 
@@ -421,197 +421,25 @@ static bool IsAppSettingsVisible() {
 }
 
 // ---------------------------------------------------------------------------
-// internal theme-apply function
+// official theme API
 // ---------------------------------------------------------------------------
-
-using PFN_ApplyTheme = void(__cdecl*)(const char*);
-
-static uintptr_t DiscoverApplyRva() {
-    HMODULE mod = GetModuleHandleW(nullptr);
-    auto base = (BYTE*)mod;
-    auto dos = (IMAGE_DOS_HEADER*)base;
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return 0;
-    auto nt = (IMAGE_NT_HEADERS64*)(base + dos->e_lfanew);
-    size_t imageSize = nt->OptionalHeader.SizeOfImage;
-
-    static const wchar_t fmt[] = L".\\theme\\{}";
-    size_t patLen = (wcslen(fmt) + 1) * sizeof(wchar_t);
-
-    uintptr_t stringVa = 0;
-    for (size_t off = 0; off + patLen <= imageSize; ++off) {
-        if (memcmp(base + off, fmt, patLen) == 0) {
-            stringVa = (uintptr_t)(base + off);
-            break;
-        }
-    }
-    if (!stringVa) return 0;
-
-    static const BYTE prologue[] = {
-        0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x7C, 0x24, 0x18, 0x55
-    };
-    for (size_t off = 0; off + 4 <= imageSize; ++off) {
-        int32_t disp = *(const int32_t*)(base + off);
-        if ((uintptr_t)(base + off) + 4 + (int64_t)disp != stringVa) continue;
-
-        for (size_t back = 1; back <= 0x1000 && back <= off; ++back) {
-            size_t p = off - back;
-            if (p + sizeof(prologue) > imageSize) continue;
-            if (memcmp(base + p, prologue, sizeof(prologue)) == 0) {
-                uintptr_t rva = (uintptr_t)(base + p) - (uintptr_t)base;
-                LogA("discovered apply rva=0x%llx", (unsigned long long)rva);
-                return rva;
-            }
-        }
-    }
-    return 0;
-}
-
-static bool VersionAtLeast(const std::string& v, int major, int minor) {
-    int vmaj = 0, vmin = 0;
-    if (sscanf_s(v.c_str(), "%d.%d", &vmaj, &vmin) < 2)
-        return false;
-    return (vmaj > major) || (vmaj == major && vmin >= minor);
-}
-
-static bool VersionAtLeast71(const std::string& v) {
-    return VersionAtLeast(v, 7, 1);
-}
-
-static bool VersionAtLeast72(const std::string& v) {
-    return VersionAtLeast(v, 7, 2);
-}
 
 static void InitThemeFunction() {
     g_currentVersion = (mn::_MN_API_FN && mn::_MN_CTX)
-        ? mn::Api::GetVersion() : std::string();
-
-    // 7.1+ exposes the official LoadTheme API. It does not depend on the
-    // internal theme routine, so never try to discover an RVA for these
-    // builds: a failed discovery must not disable a working official path.
-    if (VersionAtLeast71(g_currentVersion)) {
-        g_applyRva = 0;
-        g_functional = true;
-        g_adapted = false;
-        LogA("version='%s' official API mode functional=1", g_currentVersion.c_str());
-        return;
-    }
-
-    bool known = false;
-    for (const auto& e : KNOWN_VERSIONS) {
-        if (g_currentVersion == e.version) {
-            g_applyRva = e.rva;
-            g_functional = true;
-            known = true;
-            break;
-        }
-    }
-    if (!known) {
-        g_applyRva = DiscoverApplyRva();
-        g_functional = (g_applyRva != 0);
-        g_adapted = g_functional;
-    }
-    LogA("version='%s' rva=0x%llx functional=%d adapted=%d",
-         g_currentVersion.c_str(), (unsigned long long)g_applyRva,
-         (int)g_functional, (int)g_adapted);
+        ? mn::api::GetVersionString() : std::string();
+    LogA("version='%s' official LoadTheme API mode (SDK 5)", g_currentVersion.c_str());
 }
 
 static std::wstring StatusText() {
-    if (VersionAtLeast71(g_currentVersion))
-        return L"使用官方 API（当前 " + ToWide(g_currentVersion) + L"），功能可用";
-    if (g_functional && !g_adapted)
-        return L"版本匹配（当前 " + ToWide(g_currentVersion) + L"），功能可用";
-    if (g_functional && g_adapted)
-        return L"版本已自动适配（当前 " + ToWide(g_currentVersion) + L"），功能可用";
-    return L"版本不匹配：当前 " + ToWide(g_currentVersion) +
-           L"，支持 " + ToWide(SUPPORTED_VERSION_TEXT) + L"，功能已静默";
-}
-
-// The border-color workaround is only needed on hosts older than 7.1: their
-// internal theme function updates the global color table but leaves the DWM
-// border alone, and the app itself only refreshes it from its Settings handler.
-// 7.1+ exposes LoadTheme, which already handles the border internally, so the
-// official path must not call this.
-static DWORD BorderColorForTheme(const std::string& theme) {
-    if (theme.empty()) return 0x00BCBCBC; // Default theme border
-
-    std::wstring path = g_exeDir + L"\\theme\\" + ToWide(theme);
-    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return 0x00BCBCBC;
-
-    DWORD size = GetFileSize(f, nullptr);
-    std::string text;
-    if (size && size < 1024 * 1024) {
-        text.resize(size);
-        DWORD read = 0;
-        if (ReadFile(f, &text[0], size, &read, nullptr)) text.resize(read);
-        else text.clear();
-    }
-    CloseHandle(f);
-
-    size_t k = text.find("\"win_border\"");
-    if (k == std::string::npos) return 0x00BCBCBC;
-    size_t colon = text.find(':', k);
-    if (colon == std::string::npos) return 0x00BCBCBC;
-    unsigned long long v = _strtoui64(text.c_str() + colon + 1, nullptr, 0);
-    return (DWORD)(v & 0x00FFFFFF);
-}
-
-static void ApplyDwmBorder(const std::string& theme) {
-    HMODULE dwm = GetModuleHandleW(L"dwmapi.dll");
-    if (!dwm) return;
-    using PFN = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
-    auto fn = (PFN)GetProcAddress(dwm, "DwmSetWindowAttribute");
-    HWND hwnd = FindAppWindow(L"_ArWin_MayeNanoLauncher");
-    if (!fn || !hwnd) return;
-
-    DWORD color = BorderColorForTheme(theme);
-    fn(hwnd, 34 /*DWMWA_BORDER_COLOR*/, &color, sizeof(color));
-    LogA("DWM border set to 0x%06X", color);
-}
-
-static bool InvokeApply(PFN_ApplyTheme fn, const char* name) {
-    // Best-effort: an incorrectly discovered RVA must not kill the host.
-    __try {
-        fn(name);
-        return true;
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
-// 7.1+ is the first build with the new SDK (Other plugin type, LoadTheme /
-// OpenWindow / LoadLang APIs, split init events). Detect it by version so one
-// DLL can still serve older hosts.
-static bool ApiLoadThemeAvailable() {
-    return VersionAtLeast71(g_currentVersion);
+    return L"使用官方 API（当前 " + ToWide(g_currentVersion) + L"），功能可用";
 }
 
 static void CallInternalTheme(const std::string& theme) {
-    if (!g_functional) return;
-
-    if (ApiLoadThemeAvailable() && mn::_MN_API_FN && mn::_MN_CTX) {
-        // LoadTheme updates the DWM border color itself; doing it again here
-        // would only duplicate the work (and risk racing the host).
-        mn::Api::LoadTheme(theme.empty() ? nullptr : theme.c_str());
-        LogA("official LoadTheme called: '%s'", theme.c_str());
-        return;
-    }
-
-    if (!g_applyRva) return;
-    HMODULE mod = GetModuleHandleW(nullptr);
-    if (!mod) return;
-    auto fn = (PFN_ApplyTheme)((BYTE*)mod + g_applyRva);
-    if (!InvokeApply(fn, theme.empty() ? nullptr : theme.c_str())) {
-        if (g_lockReady) EnterCriticalSection(&g_stateLock);
-        g_functional = false; // disable the feature instead of crashing again
-        if (g_lockReady) LeaveCriticalSection(&g_stateLock);
-        LogA("internal theme call faulted; feature disabled");
-        return;
-    }
-    LogA("internal theme applied: '%s'", theme.c_str());
-    ApplyDwmBorder(theme);
+    if (!mn::_MN_API_FN || !mn::_MN_CTX) return;
+    // LoadTheme updates the theme and DWM border itself; it does not persist
+    // to cfg.json, so ApplyThemeNow writes the config before posting here.
+    mn::api::LoadTheme(theme.empty() ? nullptr : theme.c_str());
+    LogA("official LoadTheme called: '%s'", theme.c_str());
 }
 
 // ---------------------------------------------------------------------------
@@ -699,8 +527,6 @@ static void ApplyThemeNow(const std::string& desired) {
         return;
     }
     if (!WriteAppTheme(desired)) return;
-    if (mn::_MN_API_FN && mn::_MN_CTX)
-        (void)mn::Api::SetCfgItem("theme", desired.c_str());
 
     auto* copy = new std::string(desired);
     if (!g_dispatcher || !IsWindow(g_dispatcher) ||
@@ -721,22 +547,19 @@ static void ApplyPreview(int slot) {
     else                theme = IsWindowsLightMode() ? g_lightTheme : g_darkTheme;
     if (g_lockReady) LeaveCriticalSection(&g_stateLock);
 
-    // 7.1 can open the app's Settings window so there is a themed window to
-    // look at even when the launcher starts hidden. 7.2+ prefers the main
-    // window when it is already visible; only fall back to Settings when the
-    // main window is hidden. Called from WM_COMMAND on the main thread
-    // (OpenWindow is not thread safe).
-    if (slot != 0 && previousSlot == 0 &&
-        ApiLoadThemeAvailable() && mn::_MN_API_FN && mn::_MN_CTX) {
-        if (VersionAtLeast72(g_currentVersion) && IsAppMainWindowViewable()) {
+    // Prefer the main window when it is viewable; fall back to opening the
+    // app's Settings window when the launcher is hidden/minimized. Called from
+    // WM_COMMAND on the main thread (OpenWindow is not thread safe).
+    if (slot != 0 && previousSlot == 0 && mn::_MN_API_FN && mn::_MN_CTX) {
+        if (IsAppMainWindowViewable()) {
             LogA("preview: main window visible, skip OpenWindow(Set)");
         } else {
-            (void)mn::Api::OpenWindow(mn::code::openWin::Set);
+            (void)mn::api::OpenWindow(mn::api::Window::Set);
             LogA("preview: OpenWindow(Set)");
         }
     }
 
-    if (g_enabled && g_functional) ApplyThemeNow(theme);
+    if (g_enabled) ApplyThemeNow(theme);
     LogA("preview slot=%d theme='%s'", slot, theme.c_str());
     UpdatePreviewButtons();
 }
@@ -835,7 +658,7 @@ static void RefreshSettingsUI() {
     if (!g_settingsWnd) return;
 
     const wchar_t* infoText =
-        L"本窗口用于设置 Maye Nano 自动跟随 Windows 浅色 / 深色模式切换应用主题。\r\n"
+        L"仅支持 Maye Nano 8.0 及以上；7.x 及以下请使用旧插件（v2.6.1）。\r\n"
         L"本窗口打开时自动切换暂停，可用「预览主题」临时查看效果；关闭窗口后恢复自动切换。";
     SetWindowTextW(GetDlgItem(g_settingsWnd, ID_STATIC_INFO), infoText);
     SetWindowTextW(g_staticStatus, StatusText().c_str());
@@ -859,7 +682,7 @@ static void RefreshSettingsUI() {
 static void PlaceWindow(bool show = true) {
     HWND anchor = g_appSettingsHwnd.load();
     if (!anchor || !IsWindow(anchor)) {
-        anchor = FindAppWindow(L"_ArWin_MayeNanoLauncher");
+        anchor = AppMainHwnd();
         if (anchor && (!IsWindowVisible(anchor) || IsIconic(anchor))) anchor = nullptr;
     }
 
@@ -952,7 +775,7 @@ static void SaveSettingsUI() {
     g_previewSlot = 0;   // saving ends any active preview
     if (g_lockReady) LeaveCriticalSection(&g_stateLock);
 
-    if (g_functional && g_enabled) {
+    if (g_enabled) {
         std::string desired = IsWindowsLightMode() ? g_lightTheme : g_darkTheme;
         if (ThemeFileExists(desired) && WriteAppTheme(desired)) CallInternalTheme(desired);
     }
@@ -1144,7 +967,7 @@ static void CreateWindows() {
     RegisterClassW(&sc);
 
     int dpi = 0;
-    HWND appWin = FindAppWindow(L"_ArWin_MayeNanoLauncher");
+    HWND appWin = AppMainHwnd();
     if (appWin) dpi = (int)GetDpiForWindow(appWin);
     if (dpi < 96) dpi = PhysicalDpi();
     if (dpi < 96) dpi = (int)GetDpiForSystem();
@@ -1168,15 +991,14 @@ static void Post(UINT msg) {
 // ---------------------------------------------------------------------------
 
 static void ApplyTheme(bool light) {
-    bool enabled = false, functional = false;
+    bool enabled = false;
     std::string desired;
     if (g_lockReady) EnterCriticalSection(&g_stateLock);
     enabled = g_enabled;
-    functional = g_functional;
     desired = light ? g_lightTheme : g_darkTheme;
     if (g_lockReady) LeaveCriticalSection(&g_stateLock);
 
-    if (!enabled || !functional) return;
+    if (!enabled) return;
 
     // Our settings window is open: the user may be previewing a theme.
     // Pause automatic switching so the preview is not immediately replaced.
@@ -1210,7 +1032,7 @@ static unsigned __stdcall MonitorThread(LPVOID) {
 
         // The launcher window appears after plugins load. Ask the UI thread
         // (via our dispatcher) to adopt its DPI; never touch controls here.
-        HWND appWin = FindAppWindow(L"_ArWin_MayeNanoLauncher");
+        HWND appWin = AppMainHwnd();
         if (appWin) {
             int d = (int)GetDpiForWindow(appWin);
             if (d >= 96 && d != lastPostedDpi) {
@@ -1260,11 +1082,6 @@ static unsigned __stdcall MonitorThread(LPVOID) {
 // plugin entry points
 // ---------------------------------------------------------------------------
 
-static mn::SEARCH_RESULT_LIST EmptySearch(const char*, const char*, const char*) {
-    return { nullptr, 0 };
-}
-static void EmptySearchFree() {}
-
 static void StartMonitor() {
     InitPaths();
     if (g_running.exchange(true)) return;
@@ -1293,11 +1110,6 @@ static void StartMonitor() {
                     L"之后仅在主题文件丢失或打开软件设置时才会弹出。";
     }
 
-    if (!g_functional) {
-        if (!g_notice.empty()) g_notice += L"\r\n";
-        g_notice += L"版本不匹配，自动主题功能已静默：请更新插件或禁用本插件。";
-    }
-
     std::wstring missing = CheckThemeFiles();
     if (!missing.empty()) {
         if (!g_notice.empty()) g_notice += L"\r\n";
@@ -1305,11 +1117,10 @@ static void StartMonitor() {
     }
 
     if (!g_notice.empty()) {
-        // 7.2+ sends WinMain_Show when the launcher window is actually shown.
-        // Defer the first-run popup until then so a hidden startup does not
-        // abruptly put our settings window on screen. 7.1 and older keep the
-        // old behavior (show immediately).
-        if (firstRun && VersionAtLeast72(g_currentVersion) && !IsAppMainWindowVisible()) {
+        // Maye Nano 8.0 sends WinMain_Show when the launcher window is
+        // actually shown. Defer the first-run popup until then so a hidden
+        // startup does not abruptly put our settings window on screen.
+        if (firstRun && !IsAppMainWindowVisible()) {
             g_pendingStartupPopup = true;
             LogA("first-run popup deferred until main window show");
         } else {
@@ -1317,7 +1128,7 @@ static void StartMonitor() {
             Post(MN_SHOW_UI);
         }
     }
-    if (!g_enabled || !g_functional) return;
+    if (!g_enabled) return;
 
     g_thread = (HANDLE)_beginthreadex(nullptr, 0, MonitorThread, nullptr, 0, nullptr);
     if (!g_thread) {
@@ -1379,74 +1190,60 @@ static void StopMonitor(bool destroyWindows) {
     if (destroyWindows) DestroyWindows();
 }
 
-mn::_MN_RESULT _MN_Notify(mn::code::notify msg, void* p1, void* /*p2*/) {
-    switch (msg) {
-    case mn::code::notify::Load:
-    case mn::code::notify::Enable:
-        StartMonitor();
-        break;
-    case mn::code::notify::Disable:
-        StopMonitor(false);
-        break;
-    case mn::code::notify::Destroy:
-        StopMonitor(true);
-        break;
-    case mn::code::notify::WinMain_Show:
-        if (g_pendingStartupPopup) {
-            g_pendingStartupPopup = false;
-            LogA("main window shown; showing deferred first-run popup");
-            Post(MN_REFRESH_UI);
-            Post(MN_SHOW_UI);
-        }
-        break;
-    case mn::code::notify::InitType_Search:
-    case mn::code::notify::InitType_Other: {
-        // 7.1+ Other-type plugins get InitType_Other with param1 = Null and
-        // need no search registration. Search-type hosts (6.x / 7.0.1) send
-        // InitType_Search (5000, previously named Search_Init) with a
-        // _SEARCH_INFO pointer; keep a harmless dummy key so the host keeps
-        // the plugin alive.
-        LogA("init event msg=%u param=%p", (unsigned)msg, p1);
-        auto info = (mn::_SEARCH_INFO*)p1;
-        if (!info) return True;
-        info->name = "Auto Theme";
-        info->desc = "Auto Theme (system light/dark)";
-        info->boost = 0;
-        info->keys = "__autotheme_no_search__\0\0";
-        info->regex = nullptr;
-        info->fn = EmptySearch;
-        info->fn_free = EmptySearchFree;
-        return True;
-    }
-    case mn::code::notify::Open_Option:
-        Post(MN_SHOW_UI);
-        break;
-    default:
-        break;
-    }
-    return 0;
+static void OnPluginEnable() {
+    StartMonitor();
 }
 
-__MN_PLUGIN_IN__ mn::_PLUGIN_INFO _MN_Info(void* fn, void* ctx) {
-    InitPaths();
-    mn::_MN_API_FN = (mn::PFN_API_FN)fn;
-    mn::_MN_CTX = ctx;
+static void OnPluginDisable() {
+    StopMonitor(false);
+}
 
-    // API pointers are already usable here, so pick the plugin type that the
-    // host understands: Other on 7.1+, Search on older builds.
-    std::string ver = mn::Api::GetVersion();
-    bool other = VersionAtLeast71(ver);
-    LogA("_MN_Info host='%s' type=%s", ver.c_str(), other ? "Other" : "Search");
+static void OnPluginOpenOption() {
+    Post(MN_SHOW_UI);
+}
+
+static void OnWinMainShow() {
+    if (g_pendingStartupPopup) {
+        g_pendingStartupPopup = false;
+        LogA("main window shown; showing deferred first-run popup");
+        Post(MN_REFRESH_UI);
+        Post(MN_SHOW_UI);
+    }
+}
+
+static void _MN_Load() {
+    InitPaths();
+
+    // 8.0 distributes notifications via event subscription. Subscribe before
+    // starting the monitor so an immediate enable event cannot be missed.
+    mn::event::Subscribe(mn::event::type::Plugin_Enable, OnPluginEnable);
+    mn::event::Subscribe(mn::event::type::Plugin_Disable, OnPluginDisable);
+    mn::event::Subscribe(mn::event::type::Plugin_OpenOption, OnPluginOpenOption);
+    mn::event::Subscribe(mn::event::type::WinMain_Show, OnWinMainShow);
+
+    StartMonitor();
+}
+
+static void _MN_Destroy() {
+    mn::event::UnsubscribeAll();
+    StopMonitor(true);
+}
+
+// SDK 5 entry point (Maye Nano 8.0+). Must only initialize API pointers and
+// return plugin info; resource setup and event subscription happen in fnLoad.
+MN_PLUGIN_EXPORT mn::PLUGIN_INFO _MN_PLUGIN_INFO(void* fn, void* ctx) {
+    mn::_MN_API_FN = (mn::PFN_API)fn;
+    mn::_MN_CTX = ctx;
 
     return {
         .sdk_version = MN_SDK_VERSION,
         .name        = "Auto Theme",
-        .description = "Auto-switch Maye Nano theme with Windows light/dark mode",
+        .description = "Auto-switch Maye Nano theme with Windows light/dark mode (Maye Nano 8.0+)",
         .version     = PLUGIN_VERSION ".0",
         .author      = "guyuexuan",
         .email       = "",
         .homepage    = "",
-        .type        = other ? mn::code::type::Other : mn::code::type::Search,
-        .fnNotify    = _MN_Notify,
+        .fnLoad      = _MN_Load,
+        .fnDestroy   = _MN_Destroy,
     };
 }

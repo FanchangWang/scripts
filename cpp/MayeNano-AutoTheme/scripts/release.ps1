@@ -7,10 +7,13 @@
   也可以在本地手工执行。脚本会：
 
   1. 校验 tag、源码 PLUGIN_VERSION、release-notes 和 DLL 版本字符串一致；
+     v3.0.0+ 还校验 SDK 5 头文件和 `_MN_PLUGIN_INFO` 导出；
   2. 从 tag 中取出 DLL / autotheme.ini / 使用说明.txt，生成并校验 zip；
-  3. 创建或更新版本 release；
-  4. 移动 mayenano-autotheme-latest tag，并更新 latest release；
-  5. 给更旧的版本 release 加上“已过期”提示（幂等）。
+  3. 创建或更新版本 release（v3+ 顶部追加 8.0+ 兼容提示）；
+  4. 移动 mayenano-autotheme-latest tag，并更新 latest release（v3+ 提示
+     7.x 及以下继续使用 v2.6.1）；
+  5. 给更旧的版本 release 加上“已过期”提示（幂等）；v2.6.1 使用单独的
+     “最后支持 7.x 及以下版本”兼容提示，保留原安装包。
 
   安装说明、反馈入口等固定内容由脚本统一追加，release-notes 文件只写版本变更。
 
@@ -152,6 +155,21 @@ try {
         throw "DLL does not contain version string $Version; rebuild and commit dist/ first"
     }
 
+    # v3.0.0+ is the 8.0-only (SDK 5) line. v2.6.1 stays the final 7.x release.
+    $majorVersion = [int]($Version.Split('.')[0])
+    $requiresSdk5 = ($majorVersion -ge 3)
+    if ($requiresSdk5) {
+        $tagSdk = Join-Path $tempRoot 'SDK_MN.hpp'
+        Save-GitBlob -Ref $tag -Path "$projectRel/src/SDK_MN.hpp" -Destination $tagSdk
+        $sdkText = [IO.File]::ReadAllText($tagSdk, [Text.UTF8Encoding]::new($false))
+        if ($sdkText -notmatch '#define\s+MN_SDK_VERSION\s+5\b') {
+            throw "v$Version requires Maye Nano 8.0+ (MN_SDK_VERSION 5) in src/SDK_MN.hpp"
+        }
+        if (-not $dllText.Contains('_MN_PLUGIN_INFO')) {
+            throw "v$Version DLL is missing the SDK 5 _MN_PLUGIN_INFO export; rebuild dist/ first"
+        }
+    }
+
     # ------------------------------------------------------------------
     # 2. release notes（优先进 tag，兼容补发时从当前分支读取）
     # ------------------------------------------------------------------
@@ -172,6 +190,11 @@ try {
     $notes = [IO.File]::ReadAllText($notesTemp, [Text.UTF8Encoding]::new($false))
     if ([string]::IsNullOrWhiteSpace($notes)) {
         throw "Release notes are empty: $notesRel"
+    }
+    if ($requiresSdk5) {
+        if ($notes -notmatch '8\.0' -or $notes -notmatch '7\.x' -or $notes -notmatch '2\.6\.1') {
+            throw "Release notes for v$Version must state: Maye Nano 8.0+ only; Maye Nano 7.x and below must use the legacy v2.6.1 plugin"
+        }
     }
 
     # ------------------------------------------------------------------
@@ -223,10 +246,17 @@ https://github.com/FanchangWang/scripts/tree/main/cpp/MayeNano-AutoTheme
 > 全部历史版本见 [Releases](https://github.com/FanchangWang/scripts/releases)。
 '@
 
+    $latestCompat = ''
+    if ($requiresSdk5) {
+        $latestCompat = '> **兼容性提示**：本插件**仅支持 Maye Nano 8.0 及以上**；Maye Nano 7.x 及以下请继续使用旧插件 [v2.6.1](https://github.com/FanchangWang/scripts/releases/tag/mayenano-autotheme-v2.6.1)（最后一个支持 7.x 及以下的版本）。'
+    }
+
     $latestBody = @'
 ## 固定入口：始终指向最新版
 
 这个 Release 是安装包的固定链接。每次发版都会把 `mayenano-autotheme-latest` tag 移到新版本并替换附件，因此**不需要记版本号**。
+
+__COMPAT_PARAGRAPH__
 
 当前版本更新说明：[v__VERSION__](https://github.com/FanchangWang/scripts/releases/tag/mayenano-autotheme-v__VERSION__)。全部历史版本见 [Releases](https://github.com/FanchangWang/scripts/releases)。
 
@@ -243,9 +273,25 @@ https://github.com/FanchangWang/scripts/tree/main/cpp/MayeNano-AutoTheme
 ## 源码
 
 https://github.com/FanchangWang/scripts/tree/main/cpp/MayeNano-AutoTheme
-'@.Replace('__VERSION__', $Version)
+'@.Replace('__VERSION__', $Version).Replace('__COMPAT_PARAGRAPH__', $latestCompat)
 
-    $versionBody = $notes.TrimEnd() + "`n" + $footer
+    $versionNotice = ''
+    if ($requiresSdk5) {
+        $versionNotice = @"
+> **兼容性提示**：本版本**仅支持 Maye Nano 8.0 及以上**；Maye Nano 7.x 及以下请继续使用旧插件 [v2.6.1](https://github.com/FanchangWang/scripts/releases/tag/mayenano-autotheme-v2.6.1)（最后一个支持 7.x 及以下的版本）。
+
+"@
+    }
+    elseif ($Version -eq '2.6.1') {
+        $versionNotice = @"
+> **兼容性说明**：**v2.6.1 是最后一个支持 Maye Nano 7.x 及以下的插件版本。** Maye Nano 7.x 及以下请使用本版本；Maye Nano 8.0 及以上请使用 v3.0.0 或更新版本（最新版见 [mayenano-autotheme-latest](https://github.com/FanchangWang/scripts/releases/tag/mayenano-autotheme-latest)）。
+
+"@
+    }
+
+    if (-not [string]::IsNullOrEmpty($versionNotice)) { $versionNotice += "`n" }
+
+    $versionBody = $versionNotice + $notes.TrimEnd() + "`n" + $footer
     $versionBodyPath = Join-Path $tempRoot 'release-body-version.md'
     $latestBodyPath = Join-Path $tempRoot 'release-body-latest.md'
     Write-Utf8NoBom -Path $versionBodyPath -Text $versionBody
@@ -344,6 +390,8 @@ https://github.com/FanchangWang/scripts/tree/main/cpp/MayeNano-AutoTheme
     # 7. 旧版本 release 加过期提示（幂等）
     # ------------------------------------------------------------------
     if (-not $SkipOldReleases -and -not $DryRun) {
+        $legacy261Tag = 'mayenano-autotheme-v2.6.1'
+
         $expiredBanner = @'
 <!-- mayenano-autotheme-expired -->
 > ## ⚠️ 此版本已过期
@@ -358,6 +406,20 @@ https://github.com/FanchangWang/scripts/tree/main/cpp/MayeNano-AutoTheme
 以下是本版本的原始说明（历史存档）：
 
 '@
+        $expiredBanner += "`n"
+
+        $legacy261Banner = @'
+<!-- mayenano-autotheme-last-7x -->
+> ## 兼容性说明（最后一个支持 Maye Nano 7.x 及以下的版本）
+>
+> **本版本仅面向 Maye Nano 7.x 及以下。** Maye Nano 8.0 及以上已切换到 SDK 5 插件架构，请使用新版插件 v3.0.0 或更新版本（固定入口：[mayenano-autotheme-latest](https://github.com/FanchangWang/scripts/releases/tag/mayenano-autotheme-latest)）。
+>
+> 本 release 与安装包继续保留，供 Maye Nano 7.x 及以下用户下载。以下为原始说明（历史存档）：
+
+---
+
+'@
+        $legacy261Banner += "`n"
 
         $releases = & gh release list --repo $RepoSlug --limit 100 --json tagName | ConvertFrom-Json
         if ($LASTEXITCODE -ne 0) { throw 'gh release list failed' }
@@ -370,15 +432,34 @@ https://github.com/FanchangWang/scripts/tree/main/cpp/MayeNano-AutoTheme
             $oldJson = & gh release view $oldTag --repo $RepoSlug --json body
             if ($LASTEXITCODE -ne 0) { throw "gh release view failed for $oldTag" }
             $oldBody = ($oldJson | ConvertFrom-Json).body
+            $oldBodyPath = Join-Path $tempRoot 'release-body-old.md'
+
+            if ($oldTag -eq $legacy261Tag) {
+                if ($oldBody -match 'mayenano-autotheme-last-7x') { continue }
+                # The last 7.x-capable release stays available for 7.x users.
+                # Replace any earlier generic expired header with the legacy
+                # compatibility notice while preserving the original notes.
+                if ($oldBody -match '^<!-- mayenano-autotheme-expired -->') {
+                    $oldBody = [regex]::Replace($oldBody, '^<!-- mayenano-autotheme-expired -->[\s\S]*?以下是本版本的原始说明（历史存档）：\r?\n(?:\r?\n)?', '')
+                }
+                Write-Utf8NoBom -Path $oldBodyPath -Text ($legacy261Banner + $oldBody)
+                & gh release edit $oldTag --repo $RepoSlug --notes-file $oldBodyPath --latest=false
+                if ($LASTEXITCODE -ne 0) { throw "gh release edit failed for $oldTag" }
+                Write-Host "Updated legacy 7.x compatibility notice: $oldTag"
+                continue
+            }
+
             if ($oldBody -match '此版本已过期') { continue }
 
-            $oldBodyPath = Join-Path $tempRoot 'release-body-old.md'
             Write-Utf8NoBom -Path $oldBodyPath -Text ($expiredBanner + $oldBody)
 
             & gh release edit $oldTag --repo $RepoSlug --notes-file $oldBodyPath --latest=false
             if ($LASTEXITCODE -ne 0) { throw "gh release edit failed for $oldTag" }
             Write-Host "Marked old release as expired: $oldTag"
         }
+    }
+    elseif ($requiresSdk5 -and -not $SkipOldReleases -and $DryRun) {
+        Write-Host '[dry-run] will keep mayenano-autotheme-v2.6.1 available and update its 7.x compatibility notice'
     }
 
     Write-Host "Release ready: $tag (latest tag -> $commitSha)"
